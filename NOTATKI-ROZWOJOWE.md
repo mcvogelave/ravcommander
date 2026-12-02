@@ -343,6 +343,16 @@ licencja GPL-3.0 (plik `LICENSE`), podpis w commitach: `rav <mcvogelave@users.no
 
 ## Pomysły na przyszłość (niezrobione)
 
+### Pomysły na wersję 1.6 (zaproponowane 2.12.2026, czekają na wybór McRava)
+
+1. Disassembler całego pliku do .asm z etykietami (do 64tass / vasm).
+2. Sektory: odświeżanie mapy po zapisie, poprawianie sum kontrolnych bloków Amigi.
+3. Porównanie tekstów z porównania katalogów (dwuklik na różniącym się pliku przy Shift+F2).
+4. Szukacz wartości na zrzutach pamięci emulatora (VICE, Amiberry).
+5. Podgląd bajtów w hex jako sprite’y C64 (24×21) i znaki 8×8.
+6. Sprawdzanie nowej wersji na GitHubie.
+7. Wysłanie pakietu do AUR (rejestracja w AUR była 2.12.2026 zamknięta).
+
 ### Plan na wersję 1.5 (pomysły zaakceptowane przez McRava 2.12.2026 „na przyszłość”) – zrobione 2.12.2026
 
 1. Szukacz wartości w zapisach gier (cheat finder): „było 3, jest 2” dla 2–3 zapisów, zostają pasujące adresy.
