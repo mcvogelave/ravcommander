@@ -29,6 +29,6 @@ pkgbase = ravcommander
 	optdepends = dolphin: okno właściwości KDE i przeglądanie sieci
 	optdepends = konsole: „Terminal tutaj”
 	source = ravcommander-1.5.tar.gz::https://github.com/mcvogelave/ravcommander/archive/refs/tags/v1.5.tar.gz
-	sha256sums = SKIP
+	sha256sums = 7c87ec720b12e59de2480d8a40e3ed8f33c973a75b4728e865a515b5ffa90fd7
 
 pkgname = ravcommander

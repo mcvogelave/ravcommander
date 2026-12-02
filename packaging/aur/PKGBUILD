@@ -35,7 +35,7 @@ optdepends=(
 )
 # Z AUR (yay -S …): amiberry (emulator Amigi), unlzx (archiwa .lzx), undms (dyskietki .dms)
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP')   # przed wysłaniem do AUR: updpkgsums (wpisze prawdziwą sumę)
+sha256sums=('7c87ec720b12e59de2480d8a40e3ed8f33c973a75b4728e865a515b5ffa90fd7')
 
 package() {
   local src="${srcdir}/${pkgname}-${pkgver}"
