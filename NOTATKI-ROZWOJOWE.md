@@ -336,7 +336,10 @@ licencja GPL-3.0 (plik `LICENSE`), podpis w commitach: `rav <mcvogelave@users.no
 - **Nie wysyłać** (jest w `.gitignore`): `referencje/` (zrzuty innych programów z komputera McRava),
   `ravcommander.zip`, kopie `*-kopia-*`, wyniki budowania pakietów.
 - **Przed publikacją wymienić ikonę** `assets/peponerd2.png`: nie jest McRava (z darmowej strony z ikonami), a Pepe jest chroniony prawem autorskim Matta Furie. Decyzja McRava 2.12: publiczna wersja (GitHub, AUR) dostaje własną, darmową ikonę, a u McRava zostaje Pepe. Przy 1.5: nowa ikona jako domyślna, program używa `peponerd2.png`, gdy ten plik jest (tylko lokalnie, w `.gitignore`).
-- Po publikacji: tag `v1.5`, potem AUR według `packaging/aur/CZYTAJ-MNIE.md`.
+- **Opublikowane 2.12.2026**: https://github.com/mcvogelave/ravcommander (gałąź `main`, tag `v1.5`). Kod jest teraz
+  w gicie w `~/Projekty/ravcommander` – po zmianach commit (podpis rav, adres noreply) i `git push`.
+  AUR: PKGBUILD z prawdziwą sumą sha256 i `.SRCINFO` są w `packaging/aur` (pakiet zbudowany próbnie);
+  wysyłka czeka na konto McRava w AUR z kluczem SSH (`packaging/aur/CZYTAJ-MNIE.md`, kroki 3–4).
 
 ## Pomysły na przyszłość (niezrobione)
 
