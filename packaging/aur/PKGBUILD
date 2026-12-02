@@ -1,0 +1,77 @@
+# Maintainer: mcvogelave <mcvogelave@users.noreply.github.com>
+# PKGBUILD do AUR (1.5). Różnica względem ../arch/PKGBUILD: pliki programu są pobierane z publicznego
+# wydania (tag v$pkgver), a nie brane z katalogu projektu. Instrukcja: CZYTAJ-MNIE.md w tym folderze.
+
+pkgname=ravcommander
+pkgver=1.5
+pkgrel=1
+pkgdesc="Dwupanelowy menedżer plików dla KDE z obsługą archiwów i dyskietek C64/Amigi (Python + PySide6)"
+arch=('any')
+url="https://github.com/mcvogelave/ravcommander"
+license=('GPL-3.0-or-later')
+depends=('python' 'pyside6')
+optdepends=(
+  '7zip: pakowanie 7z, archiwa jak foldery, zapis do ZIP/7z, rozpakowywanie RAR/części'
+  'zip: ZIP na części (Discord 9 MB, FAT32 4 GB)'
+  'zstd: archiwa tar.zst'
+  'kio-fuse: udziały sieciowe i serwery SFTP/FTP w panelu (okno logowania KDE)'
+  'gvfs: zapasowe montowanie SMB/SFTP/FTP (gio)'
+  'sshfs: zapasowe łączenie z serwerami SFTP'
+  'avahi: wyszukiwanie komputerów w sieci'
+  'udisks2: montowanie i bezpieczne odłączanie pendrive’ów'
+  'poppler: podgląd PDF (pdftoppm), gdy brak QtPdf'
+  'djvulibre: podgląd DjVu'
+  'ffmpegthumbnailer: miniatury filmów'
+  'vice: Uruchom w emulatorze – C64'
+  'fs-uae: Uruchom w emulatorze – Amiga'
+  'sidplayfp: odtwarzanie muzyki SID'
+  'libopenmpt: odtwarzanie modułów (MOD, XM, S3M, IT)'
+  'partitionmanager: „Zmień w Menedżerze partycji”'
+  'gparted: „Zmień w GParted”'
+  'qt6-imageformats: konwersja do WEBP i TIFF'
+  'kimageformats: konwersja do AVIF i HEIC'
+  'dolphin: okno właściwości KDE i przeglądanie sieci'
+  'konsole: „Terminal tutaj”'
+)
+# Z AUR (yay -S …): amiberry (emulator Amigi), unlzx (archiwa .lzx), undms (dyskietki .dms)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')   # przed wysłaniem do AUR: updpkgsums (wpisze prawdziwą sumę)
+
+package() {
+  local src="${srcdir}/${pkgname}-${pkgver}"
+  local share="${pkgdir}/usr/share/ravcommander"
+  install -d "${share}"
+  cp -r "${src}/ravcommander" "${share}/"
+  find "${share}" -name '__pycache__' -type d -prune -exec rm -rf {} +
+  install -Dm644 "${src}/Rav-Commander-dokumentacja.pdf" "${share}/Rav-Commander-dokumentacja.pdf"
+
+  install -Dm755 /dev/stdin "${pkgdir}/usr/bin/ravcommander" <<'SH'
+#!/bin/sh
+export PYTHONPATH="/usr/share/ravcommander${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m ravcommander "$@"
+SH
+
+  install -Dm644 "${src}/ravcommander/assets/ravcommander.png" \
+    "${pkgdir}/usr/share/icons/hicolor/256x256/apps/ravcommander.png"
+  install -Dm644 "${src}/ravcommander/assets/ravcommander.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/ravcommander.svg"
+  install -Dm644 /dev/stdin "${pkgdir}/usr/share/applications/ravcommander.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Rav Commander
+GenericName=Menedżer plików
+Comment=Dwupanelowy menedżer plików
+Exec=ravcommander
+Icon=ravcommander
+Terminal=false
+Categories=Qt;KDE;System;FileTools;FileManager;
+Keywords=pliki;commander;menedżer;
+DESKTOP
+
+  install -d "${pkgdir}/usr/share/doc/ravcommander"
+  ln -s /usr/share/ravcommander/Rav-Commander-dokumentacja.pdf "${pkgdir}/usr/share/doc/ravcommander/"
+  for f in README.md NOTATKI-ROZWOJOWE.md; do
+    [ -f "${src}/${f}" ] && install -Dm644 "${src}/${f}" "${pkgdir}/usr/share/doc/ravcommander/${f}"
+  done
+  [ -f "${src}/LICENSE" ] && install -Dm644 "${src}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

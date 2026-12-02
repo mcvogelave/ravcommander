@@ -1,0 +1,17 @@
+# Rav Commander – czego nie wysyłać na GitHuba
+__pycache__/
+*.pyc
+.venv/
+# prywatne materiały McRava i kopie zapasowe
+referencje/
+ravcommander.zip
+*-kopia-*
+# wyniki budowania pakietów
+packaging/aur/*.tar.gz
+packaging/aur/src/
+packaging/aur/pkg/
+*.pkg.tar.*
+build/
+dist/
+# ikona Pepe tylko u McRava (prawa autorskie Matta Furie) – publiczna wersja dostanie własną ikonę
+ravcommander/assets/peponerd2.*

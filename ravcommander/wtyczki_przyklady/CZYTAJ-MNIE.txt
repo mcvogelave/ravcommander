@@ -1,0 +1,129 @@
+WTYCZKI RAV COMMANDERA – jak to działa
+=====================================
+
+Ten folder (~/.config/rav-commander/wtyczki) jest Twój. Każdy plik .py, który tu
+leży, Rav Commander wczytuje przy starcie i po Narzędzia → Wtyczki → Przeładuj
+wtyczki (Ctrl+Alt+R). Pliki zaczynające się od „_” są pomijane – dobre miejsce
+na brudnopis albo wyłączenie wtyczki bez kasowania (zmień nazwę na _cos.py).
+
+Przykłady na start (przyklad_*.py) możesz zmieniać, kopiować i kasować.
+Nowe przykłady z kolejnych wersji programu dochodzą same (skasowane nie wracają).
+Ten plik CZYTAJ-MNIE.txt jest odnawiany przy każdym starcie programu.
+
+
+1. NAJPROSTSZA WTYCZKA
+----------------------
+
+    @polecenie("Witaj")
+    def witaj(rc):
+        rc.komunikat("Cześć!")
+
+- @polecenie("Napis") – zamienia funkcję w polecenie programu. Nic nie trzeba
+  importować: „polecenie” i „rc” program podaje sam.
+- Funkcja dostaje jeden argument – rc – przez który rozmawia z programem.
+- Dodatkowo:  @polecenie("Napis", skrot="Ctrl+Alt+1", ikona="face-smile")
+  (wolne skróty sprawdzisz w Pomoc → Skróty klawiszowe, F1; ikony – nazwy
+  z motywu KDE, np. w programie „Icon Explorer” albo cuttlefish).
+
+Polecenie z wtyczki:
+- jest w menu Narzędzia → Wtyczki,
+- można je przypiąć do przycisku na dole: PPM na przycisku → Funkcja,
+- można je dodać do menu pod prawym przyciskiem: Opcje → Menu kontekstowe.
+
+
+2. CO UMIE rc
+-------------
+
+Odczyt:
+  rc.zaznaczone     lista zaznaczonych plików (obiekty Path) w aktywnym panelu
+  rc.plik           plik pod kursorem (Path) albo None
+  rc.folder         folder aktywnego panelu (Path)
+  rc.drugi_folder   folder drugiego panelu (Path)
+  rc.pliki          wszystko w aktywnym folderze (lista Path, bez „..”)
+  rc.okno           główne okno (dla odważnych – pełne PySide6)
+
+Rozmowa:
+  rc.komunikat("tekst")              okienko z informacją
+  rc.blad("tekst")                   okienko z ostrzeżeniem
+  rc.pytanie("Na pewno?")            True (Tak) / False (Nie)
+  rc.zapytaj("Podaj nazwę", "abc")   wpisany tekst albo None (Anuluj)
+  rc.wybierz("Co?", ["a", "b"])      wybrana opcja albo None
+  rc.pasek("tekst", sekundy=5)       napis w pasku na dole okna
+  rc.pokaz_tekst("Tytuł", "długi tekst")   okno z tekstem (raporty, listy)
+
+Działania:
+  rc.odswiez()                       odświeża panele (np. po zmianie plików)
+  rc.przejdz("/sciezka")             otwiera folder (drugi=True – w drugim panelu)
+  rc.zaznacz("*.jpg")                zaznacza pasujące pliki
+  rc.otworz(plik)                    otwiera domyślnym programem
+  rc.kopiuj(pliki, dokad)            kopiowanie w tle z oknem postępu
+  rc.przenies(pliki, dokad)          to samo, ale przenoszenie
+  rc.uruchom("ls -la")               polecenie fish w bieżącym folderze
+  rc.uruchom("make", terminal=True)  … w oknie Konsole
+  rc.uruchom("du -sh *", czekaj=True)  … i zwróć wynik jako tekst
+  rc.schowek("tekst")                do schowka
+
+
+2a. WŁASNY PODGLĄD POD F3 (od wersji 1.5)
+-----------------------------------------
+
+Wtyczka może pokazywać swoje formaty plików w podglądzie (F3, widok „Podgląd”
+w panelu). Zamiast @polecenie piszesz @podglad z wzorcami nazw plików:
+
+    @podglad("*.lev", "*.map", nazwa="Poziomy mojej gry")
+    def poziom(plik, p):
+        dane = plik.read_bytes()
+        p.tekst(f"Rozmiar poziomu: {dane[0]} × {dane[1]}")
+
+- plik – ścieżka (Path) pliku, który jest pod kursorem,
+- p    – „płótno” podglądu. Każde wywołanie dokłada część, jedna pod drugą:
+
+  p.tekst("napis")                     tekst o stałej szerokości znaków
+  p.html("<b>gruby</b> i <i>pochyły</i>")   tekst z prostym HTML
+  p.tabela(["Nazwa", "Wartość"], [["życia", 3], ["poziom", 7]])
+  p.obraz("obrazek.png")               obrazek z pliku (albo QImage)
+  p.piksele(320, 200, lista, paleta)   obrazek z pikseli: lista numerów kolorów
+                                       z palety [(r, g, b), …] – do grafiki z gier
+  p.pasek("opis")                      napis w pasku pod podglądem
+
+- return False  →  „to jednak nie mój plik” – program pokaże swój zwykły podgląd.
+- Podgląd z wtyczki ma pierwszeństwo przed wbudowanym (wyjątek: przycisk Hex).
+- Błąd w funkcji podglądu nie otwiera okienka – opis błędu pojawia się
+  w samym podglądzie. Popraw plik i naciśnij Ctrl+Alt+R.
+
+Przykłady: przyklad_6_podglad_csv.py (tabela), przyklad_7_podglad_koala.py
+(obrazki Koala Paintera z C64 rysowane piksel po pikselu).
+
+
+3. TROCHĘ PYTHONA, KTÓRY SIĘ PRZYDA
+-----------------------------------
+
+Path (ścieżka) – zaznaczone pliki to obiekty Path:
+    plik.name        "zdjecie.jpg"
+    plik.stem        "zdjecie"
+    plik.suffix      ".jpg"
+    plik.parent      folder, w którym leży
+    plik.is_dir()    czy to folder
+    plik.stat().st_size      rozmiar w bajtach
+    plik.read_text()         zawartość pliku tekstowego
+    plik.rename(plik.with_name("nowa.jpg"))   zmiana nazwy
+    rc.folder / "nowy.txt"   sklejanie ścieżek ukośnikiem
+
+Pętla po plikach:
+    for plik in rc.zaznaczone:
+        if plik.suffix.lower() == ".txt":
+            ...
+
+f-napisy:  f"Plików: {len(rc.zaznaczone)}"
+
+
+4. GDY COŚ NIE DZIAŁA
+---------------------
+
+- Błąd przy wczytaniu albo w trakcie działania pokazuje okno z opisem:
+  NAJWAŻNIEJSZA jest ostatnia linia (co się stało) i linia z nazwą Twojego
+  pliku i numerem wiersza (gdzie). Przycisk „Otwórz plik wtyczki” otwiera go w Kate.
+- print("coś") pisze do terminala – uruchom Rav Commandera z Konsole
+  (np. ~/Programy/ravcommander/uruchom.sh), żeby to widzieć.
+- Wcięcia mają znaczenie: 4 spacje na poziom, bez mieszania z tabulatorami.
+- Po każdej zmianie: Ctrl+Alt+R (Przeładuj wtyczki).
