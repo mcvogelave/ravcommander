@@ -1,6 +1,6 @@
 # Rav Commander
 
-Wersja 1.5 · 2 grudnia 2026 · kierownik projektu: McRav · kodowanie: Klaudiusz
+Wersja 1.5 · 2 grudnia 2026 · kierownik projektu: Rav · kodowanie: Klaudiusz
 
 Dwuokienkowy menedżer plików w stylu klasycznych commanderów (Python + PySide6/Qt).
 

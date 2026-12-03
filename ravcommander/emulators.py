@@ -1,7 +1,7 @@
 """Uruchamianie plików C64 i Amigi w emulatorze (od 1.3).
 
 C64: VICE (x64sc z -autostart) dla .d64/.d71/.d81/.g64/.prg/.t64/.tap/.crt/.p00.
-Amiga: Amiberry (domyślnie, wybór McRava) albo FS-UAE dla dyskietek .adf/.adz/.dms/.ipf, dysków .hdf
+Amiga: Amiberry (domyślnie, wybór Rava) albo FS-UAE dla dyskietek .adf/.adz/.dms/.ipf, dysków .hdf
 i gier WHDLoad .lha (tylko Amiberry).
 Polecenia są w configu (`emulators`) i w Opcjach → Emulatory:
   %f = plik, %m = model Amigi (A500, A600, A1200, A4000…), %F = wszystkie zaznaczone dyskietki (DF0–DF3).
@@ -38,7 +38,7 @@ EMULATOR_SETS = {"amiberry": AMIBERRY, "fs-uae": FSUAE}
 
 DEFAULT_EMULATORS = {
     "c64": "x64sc -autostart %f",
-    "amiga_emu": "amiberry",               # 1.3: wybór McRava – Amiberry jest głównym emulatorem Amigi
+    "amiga_emu": "amiberry",               # 1.3: wybór Rava – Amiberry jest głównym emulatorem Amigi
     **AMIBERRY,
     "amiga_model": "A500",
     "amiga_hd_model": "A1200",

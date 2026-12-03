@@ -20,7 +20,7 @@ from .fnbuttons import FnButtons
 from .topbar import NAV_KEYS, NAV_TOP, TopBar, TopScroll, ensure_program_ids
 
 _ASSETS = Path(__file__).parent / "assets"
-# Ikona: u McRava lokalnie Pepe (peponerd2, poza repozytorium), w wersji publicznej dyskietka (wybór McRava 2.12.2026)
+# Ikona: u Rava lokalnie Pepe (peponerd2, poza repozytorium), w wersji publicznej dyskietka (wybór Rava 2.12.2026)
 ICON = _ASSETS / "peponerd2.webp" if (_ASSETS / "peponerd2.webp").exists() else _ASSETS / "ravcommander.png"
 
 
@@ -786,7 +786,7 @@ class MainWindow(QMainWindow):
                     "<table cellpadding='3'>"
                     f"<tr><td><b>Wersja:</b></td><td>{__version__} ({VERSION_DATE})</td></tr>"
                     "<tr><td><b>Data utworzenia:</b></td><td>29 listopada 2026</td></tr>"
-                    "<tr><td><b>Kierownik projektu:</b></td><td>McRav</td></tr>"
+                    "<tr><td><b>Kierownik projektu:</b></td><td>Rav</td></tr>"
                     "<tr><td><b>Kodowanie:</b></td><td>Klaudiusz</td></tr>"
                     "</table>"
                     f"<p style='color:gray'>Python {sys.version.split()[0]} · PySide6 {PySide6.__version__} · Qt {qVersion()}<br>"

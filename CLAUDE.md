@@ -1,6 +1,6 @@
 # Rav Commander
 
-Dwupanelowy menedżer plików (Python + PySide6) dla McRava, Garuda Linux / KDE. Piszemy po polsku.
+Dwupanelowy menedżer plików (Python + PySide6) dla Rava, Garuda Linux / KDE. Piszemy po polsku.
 
 - Przed zmianami przeczytaj `NOTATKI-ROZWOJOWE.md` (architektura, pułapki, historia).
 - Dokumentacja dla użytkownika: README.md → `Rav-Commander-dokumentacja.pdf` (zawsze generuj PDF po zmianach).

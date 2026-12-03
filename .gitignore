@@ -2,7 +2,7 @@
 __pycache__/
 *.pyc
 .venv/
-# prywatne materiały McRava i kopie zapasowe
+# prywatne materiały Rava i kopie zapasowe
 referencje/
 ravcommander.zip
 *-kopia-*
@@ -15,5 +15,5 @@ packaging/aur/pkg/
 *.pkg.tar.*
 build/
 dist/
-# ikona Pepe tylko u McRava (prawa autorskie Matta Furie) – publiczna wersja dostanie własną ikonę
+# ikona Pepe tylko u Rava (prawa autorskie Matta Furie) – publiczna wersja dostanie własną ikonę
 ravcommander/assets/peponerd2.*
