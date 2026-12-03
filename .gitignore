@@ -6,6 +6,8 @@ __pycache__/
 referencje/
 ravcommander.zip
 *-kopia-*
+NOTATKI-ROZWOJOWE.md
+Rav-Commander-notatki-rozwojowe.pdf
 # wyniki budowania pakietów
 packaging/aur/*.tar.gz
 packaging/aur/src/
