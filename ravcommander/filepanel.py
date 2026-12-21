@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool
 from PySide6.QtGui import QColor, QImage, QImageReader, QPixmap
-from PySide6.QtCore import QSortFilterProxyModel, QEvent, QMimeData, QMimeDatabase, QTimer, QDir, QModelIndex, QSize, QStorageInfo, Qt, QUrl, Signal
+from PySide6.QtCore import QPoint, QPersistentModelIndex, QSortFilterProxyModel, QEvent, QMimeData, QMimeDatabase, QTimer, QDir, QModelIndex, QSize, QStorageInfo, Qt, QUrl, Signal
 from PySide6.QtGui import QActionGroup, QDrag, QDesktopServices, QIcon, QKeyEvent
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QFileSystemModel, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
@@ -401,6 +401,25 @@ class SortProxy(QSortFilterProxyModel):
         for sig in (fs.rowsRemoved, fs.modelReset):       # identyfikatory wierszy są stałe, póki plik istnieje
             sig.connect(self._clear_keys)
         fs.dataChanged.connect(self._drop_keys)
+        fs.fileRenamed.connect(self._renamed)   # 1.7: po zmianie nazwy
+
+    def _renamed(self, *_):
+        # dwa razy: od razu i po chwili – QFileSystemModel dopisuje zmieniony plik jeszcze raz, gdy obserwator
+        # folderu zgłosi zmianę (wtedy wiersz potrafi wrócić na stare miejsce)
+        QTimer.singleShot(0, self.resort)
+        QTimer.singleShot(350, self.resort)
+
+    def resort(self):
+        """Sortuje od nowa (1.7: po zmianie nazwy plik stawał w starym miejscu, aż do ponownego wejścia).
+        QFileSystemModel po setData nie przestawia wiersza, a proxy sortowało jeszcze ze starym kluczem."""
+        if self._req is None:
+            return
+        self._keys = {}
+        if self.native:                       # QFileSystemModel pomija sort() z tą samą kolumną i kierunkiem
+            self.fs.sort(self._req[0], Qt.DescendingOrder)
+            self.sort(*self._req)
+        else:                                 # QSortFilterProxyModel też – invalidate() sortuje od nowa
+            self.invalidate()
 
     # --- udawanie QFileSystemModel
     def _src(self, i):
@@ -507,8 +526,23 @@ class SortProxy(QSortFilterProxyModel):
                             break
             except OSError:
                 pass
+        # 2.0: po utworzeniu katalogu/pliku ten folder sortujemy w Pythonie (force_python), aż się z niego wyjdzie
+        if getattr(self, "_python_for", None) == os.path.normpath(str(path)):
+            need = True
+        else:
+            self._python_for = None
         if need != self.python_here:
             self.python_here = need
+            if self._req is not None:
+                self.sort(*self._req)
+
+    def force_python(self, path):
+        """2.0: QFileSystemModel dopisuje nowy katalog na KONIEC listy i natywne sortowanie go nie przestawia
+        (Rav: „nowy katalog zawsze ląduje na dole”). Sortowanie w Pythonie (proxy, dynamiczne) układa go od razu
+        i pilnuje też wierszy, które watcher dopisze później. Działa do wyjścia z folderu."""
+        self._python_for = os.path.normpath(str(path))
+        if not self.python_here:
+            self.python_here = True
             if self._req is not None:
                 self.sort(*self._req)
 
@@ -1123,8 +1157,19 @@ class RenameDelegate(QStyledItemDelegate):
         if target.exists():
             QMessageBox.warning(editor.window(), "Zmień nazwę", f"„{new}” już istnieje.")
             return
-        if not model.setData(index, new, Qt.EditRole):
-            QMessageBox.warning(editor.window(), "Zmień nazwę", f"Nie udało się zmienić nazwy na „{new}”.")
+        # 1.7: zmiana nazwy przez system, nie model.setData – QFileSystemModel po setData sortował plik
+        # ze starą nazwą (stał w złym miejscu, aż do ponownego wejścia). Obserwator folderu sam dopisze nową nazwę.
+        try:
+            os.rename(model.filePath(index), target)
+        except OSError as e:
+            QMessageBox.warning(editor.window(), "Zmień nazwę", f"Nie udało się zmienić nazwy na „{new}”:\n{e}")
+            return
+        panel = self.parent()
+        while panel is not None and not hasattr(panel, "set_path"):
+            panel = panel.parent()
+        if panel is not None:
+            for ms in (250, 900):
+                QTimer.singleShot(ms, lambda p=panel: p.refresh(select=new))
 
 
 class DetailsView(_KeysMixin, QTreeView):
@@ -1233,6 +1278,45 @@ class IconsView(_KeysMixin, QListView):
     def setViewMode(self, m):
         super().setViewMode(m)
         self._dnd_on()
+
+    def wheelEvent(self, e):
+        """2.0: wolniejsze przewijanie kółkiem (prośba Rava – widoki ikon „skakały”).
+        Qt przewija o 3 wiersze/kolumny na ząbek. Tu jeden ząbek = jeden rząd ikon (Ikony)
+        albo jedna kolumna nazw (Zwarty); małe kroki touchpada/kółek precyzyjnych – płynnie."""
+        if e.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier | Qt.AltModifier):
+            return super().wheelEvent(e)          # Ctrl+kółko = powiększenie (_KeysMixin)
+        d = e.angleDelta()
+        delta = d.y() if abs(d.y()) >= abs(d.x()) else d.x()
+        if not delta:
+            return super().wheelEvent(e)
+        horizontal = self.flow() == QListView.TopToBottom and self.isWrapping()
+        bar = self.horizontalScrollBar() if horizontal else self.verticalScrollBar()
+        if bar.maximum() <= 0:
+            bar = self.verticalScrollBar() if horizontal else self.horizontalScrollBar()
+            horizontal = not horizontal
+            if bar.maximum() <= 0:
+                return e.accept()
+        if self.horizontalScrollMode() != QAbstractItemView.ScrollPerPixel:
+            self.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+        if self.verticalScrollMode() != QAbstractItemView.ScrollPerPixel:
+            self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        g = self.gridSize()
+        if not g.isValid() or g.isEmpty():          # Zwarty: szerokość kolumny przy lewej krawędzi
+            idx = self.indexAt(QPoint(4, 4))
+            r = self.visualRect(idx) if idx.isValid() else None
+            h = (r.height() if r is not None and r.isValid() else 24) + self.spacing()
+            if horizontal:                            # średnia szerokość kolumny = cała szerokość / liczba kolumn
+                n = self.model().rowCount(self.rootIndex()) if self.model() else 0
+                cols = max(1, -(-n // max(1, self.viewport().height() // max(1, h))))
+                g = QSize(max(40, (bar.maximum() + self.viewport().width()) // cols), h)
+            else:
+                g = QSize(200, h)
+        step = max(16, (g.width() if horizontal else g.height()) + self.spacing())
+        self._wheel_acc = getattr(self, "_wheel_acc", 0.0) + delta * step / 120
+        move = int(self._wheel_acc)
+        self._wheel_acc -= move
+        bar.setValue(bar.value() - move)
+        e.accept()
 
 
 class FilePanel(QFrame):
@@ -1741,6 +1825,8 @@ class FilePanel(QFrame):
             self.path_edit.setText(self._shown_text())
             return
         p = str(p.resolve())
+        if self.path and p != self.path:
+            self._remember_scroll()
         if self.flat:
             if p != self.path:
                 self.set_flat(False)
@@ -1847,6 +1933,23 @@ class FilePanel(QFrame):
         n = self.tabs.count()
         if n > 1:
             self.tabs.setCurrentIndex((self.tabs.currentIndex() + d) % n)
+
+    def replace_tabs(self, paths, index=0):
+        """1.7 (sesje): zamienia wszystkie zakładki na podane ścieżki i przechodzi do zakładki `index`."""
+        paths = [str(t) for t in paths if t] or [self.path]
+        self._tab_switching = True
+        while self.tabs.count():
+            self.tabs.removeTab(0)
+        self._tab_states.clear()
+        for t in paths:
+            self._add_tab_item(t)
+        self._tab_switching = False
+        idx = min(max(0, int(index or 0)), len(paths) - 1)
+        self.tabs.setCurrentIndex(idx)
+        self._load_tab_state(idx)
+        self.set_path(paths[idx], remember=False)
+        self._update_current_tab()
+        self._fit_tab_row()
 
     def tab_paths(self):
         """Ścieżki zakładek do zapisania (archiwa jako /folder/paczka.zip/…, nie ścieżka w pamięci podręcznej)."""
@@ -1962,6 +2065,9 @@ class FilePanel(QFrame):
         if p.is_dir():
             self.set_path(str(p))
         else:
+            bar = getattr(self.window(), "compare_bar", None)          # 1.6: dwuklik przy porównaniu katalogów
+            if bar is not None and bar.open_pair(self, str(p)):
+                return
             self.open_path(p)
 
     def open_path(self, p: Path):
@@ -2090,6 +2196,46 @@ class FilePanel(QFrame):
         if os.path.normpath(path) == os.path.normpath(self.path):
             self.apply_filter(select=False)
             self._select_first()
+            # 2.0: po wczytaniu całego folderu (wiersze dochodzą porcjami) jeszcze raz ustawiamy widok
+            if self._restore_view is not None and self._restore_view[0] == self.path:
+                QTimer.singleShot(0, self._apply_restore_view)
+
+    # --- 2.0: powrót do folderu w tym samym miejscu listy (prośba Rava: po wyjściu z podfolderu
+    # zaznaczenie lądowało na dole ekranu i trzeba było przewijać w górę)
+    _restore_view = None
+
+    def _bars(self):
+        v = self.view
+        return v.verticalScrollBar(), v.horizontalScrollBar()
+
+    def _remember_scroll(self):
+        mem = self.__dict__.setdefault("_scroll_mem", {})
+        vb, hb = self._bars()
+        mem.pop(self.path, None)
+        mem[self.path] = (vb.value(), hb.value(), self.view_mode)
+        while len(mem) > 200:
+            mem.pop(next(iter(mem)))
+
+    def _show_selected(self, target):
+        """Przewija do zaznaczonego: tam, gdzie lista była ostatnio, a gdy nie znamy – zaznaczony na środku."""
+        saved = getattr(self, "_scroll_mem", {}).get(self.path)
+        if saved is not None and saved[2] == self.view_mode:
+            vb, hb = self._bars()
+            vb.setValue(saved[0])
+            hb.setValue(saved[1])
+            self.view.scrollTo(target, QAbstractItemView.EnsureVisible)
+        else:
+            self.view.scrollTo(target, QAbstractItemView.PositionAtCenter)
+        self._restore_view = (self.path, QPersistentModelIndex(target))
+
+    def _apply_restore_view(self):
+        rv, self._restore_view = self._restore_view, None
+        if rv is None or rv[0] != self.path or not rv[1].isValid():
+            return
+        cur = self.view.currentIndex()
+        if cur.isValid() and cur.row() == rv[1].row() and cur.parent() == rv[1].parent():
+            self._show_selected(self.model.index(cur.row(), 0, cur.parent()))
+            self._restore_view = None
 
     def _first_visible(self, skip_dotdot=False):
         root = self.details.rootIndex()
@@ -2105,10 +2251,12 @@ class FilePanel(QFrame):
     def _select_first(self, force=False, skip_dotdot=False):
         root = self.details.rootIndex()
         target = None
+        from_pending = False
         if self._pending_select:
             i = self.model.index(os.path.join(self.path, self._pending_select))
             if i.isValid():
                 target = i
+                from_pending = True
                 self._pending_select = None
         if target is None:
             cur = self.view.currentIndex()
@@ -2119,7 +2267,10 @@ class FilePanel(QFrame):
             self.details.selectionModel().setCurrentIndex(
                 target, self.details.selectionModel().SelectionFlag.ClearAndSelect
                 | self.details.selectionModel().SelectionFlag.Rows)
-            self.view.scrollTo(target)
+            if from_pending:
+                self._show_selected(target)
+            else:
+                self.view.scrollTo(target)
 
     def update_status(self, *_):
         if getattr(self, "flat", False):

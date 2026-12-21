@@ -4,7 +4,7 @@
 - pliki tekstowe (pierwsze 512 KB, czcionka o stałej szerokości),
 - foldery: liczba elementów i lista pierwszych nazw,
 - PDF: wszystkie strony (QtPdf), a bez QtPdf pierwsza strona przez pdftoppm (1.2),
-- DjVu: strona po stronie przez ddjvu z pakietu djvulibre (ten sam, z którego korzysta Okular; 1.21),
+- DjVu: przez ddjvu z pakietu djvulibre (ten sam, z którego korzysta Okular; 1.21); od 1.6 tryb ciągły i „strona”,
 - filmy i dźwięk: odtwarzacz z przyciskiem Odtwórz/Pauza, suwakiem i wyciszeniem (QtMultimedia, 1.2),
 - obiekty 3D (1.3): opis, obrazek z F3D, przycisk przeglądarki 3D (model3d.py),
 - Commodore 64 (1.3): PRG jako listing BASIC-a, SEQ jako tekst PETSCII, katalog .d64/.d71/.d81 (c64.py),
@@ -371,100 +371,93 @@ class MediaPage(QWidget):
             self.player.setSource(QUrl())
 
 
-class PdfPage(QWidget):
-    """PDF: wszystkie strony w QPdfView (pakiet qt6-webengine zawiera QtPdf); bez tego pierwsza
-    strona jako obrazek z pdftoppm (poppler)."""
+class _DjvuCanvas(QWidget):
+    """Płótno podglądu DjVu (1.6): rysuje strony jedna pod drugą (tryb ciągły) albo jedną stronę (tryb „strona”).
+    Strony, których ddjvu jeszcze nie wyrenderował, są białymi prostokątami w prawidłowym rozmiarze, więc przy
+    przewijaniu nic nie skacze – obraz po prostu pojawia się na swoim miejscu."""
 
-    def __init__(self):
+    def __init__(self, owner):
         super().__init__()
-        self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(0, 0, 0, 0)
-        self.view = self.doc = None
-        try:
-            from PySide6.QtPdf import QPdfDocument
-            from PySide6.QtPdfWidgets import QPdfView
-            self.doc = QPdfDocument(self)
-            self.view = QPdfView()
-            self.view.setDocument(self.doc)
-            self.view.setPageMode(QPdfView.PageMode.MultiPage)
-            self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
-            self.lay.addWidget(self.view)
-            self.pz = PanZoom(self.view, self._zoom, self._reset)
-        except ImportError:
-            self.image = ImageLabel()
-            self.lay.addWidget(self.image)
+        self.owner = owner
+        self.rects = {}                        # nr strony -> QRect na płótnie
+        self._scaled = {}                      # nr strony -> (szerokość w px ekranu, źródło, przeskalowany QPixmap)
 
-    def load(self, path):
-        """Zwraca liczbę stron (0 = nie udało się)."""
-        if self.doc is not None:
-            self._reset()
-            self.doc.load(path)
-            return self.doc.pageCount()
-        import shutil
-        import subprocess
-        import tempfile
-        if not shutil.which("pdftoppm"):
-            return 0
-        with tempfile.TemporaryDirectory() as tmp:
-            out = os.path.join(tmp, "p")
-            try:
-                subprocess.run(["pdftoppm", "-png", "-f", "1", "-l", "1", "-r", "110", "-singlefile", path, out],
-                               capture_output=True, timeout=8)
-            except (OSError, subprocess.TimeoutExpired):
-                return 0
-            pix = QPixmap(out + ".png")
-        if pix.isNull():
-            return 0
-        self.image.set_pixmap(pix)
-        return 1
-
-    def _zoom(self, step, _at):
-        from PySide6.QtPdfWidgets import QPdfView
-        z = self.view.zoomFactor()
-        if self.view.zoomMode() != QPdfView.ZoomMode.Custom:
-            # w trybie „do szerokości” zoomFactor bywa 1 – liczymy z szerokości strony
-            ps = self.doc.pagePointSize(0)
-            z = (self.view.viewport().width() - 20) / max(1.0, ps.width() * self.logicalDpiX() / 72) if ps.width() else 1.0
-        self.view.setZoomMode(QPdfView.ZoomMode.Custom)
-        self.view.setZoomFactor(max(0.1, min(10.0, z * (1.25 if step > 0 else 0.8))))
-
-    def _reset(self):
-        from PySide6.QtPdfWidgets import QPdfView
-        self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
-
-    def clear(self):
-        if self.doc is not None:
-            self.doc.close()
+    def paintEvent(self, e):
+        from PySide6.QtGui import QColor, QPainter
+        cache = self.owner.cache
+        clip = e.rect()
+        dpr = self.devicePixelRatioF()
+        p = QPainter(self)
+        keep = set()
+        for n, r in self.rects.items():
+            if not r.intersects(clip):
+                continue
+            src = cache.get(n)
+            if src is None:
+                p.fillRect(r, QColor("white"))
+                p.setPen(QColor("gray"))
+                p.drawText(r, Qt.AlignCenter, f"strona {n}…")
+                continue
+            keep.add(n)
+            tw = max(1, int(r.width() * dpr))
+            sc = self._scaled.get(n)
+            if sc is None or sc[0] != tw or sc[1] is not src:
+                pm = src.scaled(tw, max(1, int(r.height() * dpr)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                pm.setDevicePixelRatio(dpr)
+                sc = self._scaled[n] = (tw, src, pm)
+            p.drawPixmap(r.topLeft(), sc[2])
+        p.end()
+        if len(self._scaled) > 12:             # nie trzymamy w pamięci przeskalowanych stron spoza ekranu
+            for n in [n for n in self._scaled if n not in keep][:len(self._scaled) - 12]:
+                del self._scaled[n]
 
 
 class DjvuPage(QWidget):
-    """DjVu: strony renderowane w tle przez ddjvu (djvulibre), dopasowane do szerokości,
-    z przyciskami poprzednia/następna strona. Okno nie zamarza – ddjvu działa w QProcess."""
+    """DjVu: strony renderowane w tle przez ddjvu (djvulibre). Okno nie zamarza – ddjvu działa w QProcess.
+
+    Dwa tryby (1.6, wybór zapamiętany w configu jako djvu_view):
+    - „ciągły” (domyślny): strony jedna pod drugą jak w PDF-ie, dopasowane do szerokości; kółko przewija płynnie,
+      następna strona wjeżdża od dołu. Renderowane są tylko strony widoczne i sąsiednie (pamięć: CACHE stron).
+    - „strona”: jedna strona dopasowana w całości do okna, każdy ząbek kółka = następna/poprzednia strona.
+      Po powiększeniu (Ctrl+kółko) kółko przewija stronę, a na jej końcu przechodzi na kolejną (jak w 1.3).
+    Rozmiary stron bierzemy z „djvused -e size”, więc układ jest znany, zanim strona się wyrenderuje."""
 
     DPI = 150
+    GAP = 10
+    CACHE = 16
+    CFG_KEY = "djvu_view"                      # 1.8: PDF ma własny klucz (pdf_view)
 
     def __init__(self):
         super().__init__()
         import tempfile
+        from collections import OrderedDict
         from PySide6.QtCore import QProcess
-        from PySide6.QtWidgets import QScrollArea
+        from PySide6.QtWidgets import QButtonGroup
         self._tmp = tempfile.mkdtemp(prefix="rc-djvu-")
         self.path = None
         self.page = 1
         self.pages = 0
-        self._pix = QPixmap()
+        self.sizes = []                        # [(szer, wys)] stron z djvused; puste = nieznane
+        self.cache = OrderedDict()             # nr strony -> QPixmap z ddjvu
+        self.failed = set()
+        self.mode = "ciagly"
+        self.zoom = 1.0                        # 1.0 = dopasowanie (ciągły: do szerokości, strona: cała strona)
+        self._job = None
+        self._acc = 0
+        self._after_load = None                # „top”/„bottom” po przejściu na stronę w powiększonym trybie strony
+        self._flip_block = 0.0
         self.proc = QProcess(self)
         self.proc.finished.connect(self._done)
-        self.label = QLabel()
-        self.label.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
+        self.canvas = _DjvuCanvas(self)
         self.scroll = QScrollArea()
-        self.scroll.setWidget(self.label)
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setAlignment(Qt.AlignHCenter)
+        self.scroll.setWidget(self.canvas)
+        self.scroll.setWidgetResizable(False)
         self.scroll.setFocusPolicy(Qt.NoFocus)
-        self.zoom = 1.0                        # 1.0 = do szerokości okna (1.3: Ctrl+kółko, środkowy przycisk)
-        self._after_load = None                # „top”/„bottom”: gdzie ustawić widok po przewinięciu na inną stronę
-        self._flip_block = 0.0
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setStyleSheet("QScrollArea { background: palette(dark); }")
+        self.scroll.verticalScrollBar().setSingleStep(40)       # ząbek kółka ≈ 120 px
+        self.scroll.verticalScrollBar().valueChanged.connect(self._scrolled)
+        self.scroll.viewport().installEventFilter(self)
         self.pz = PanZoom(self.scroll, self._zoom, self._reset, self._wheel)
         self.b_prev = QToolButton()
         self.b_prev.setIcon(QIcon.fromTheme("go-previous"))
@@ -472,9 +465,26 @@ class DjvuPage(QWidget):
         self.b_next = QToolButton()
         self.b_next.setIcon(QIcon.fromTheme("go-next"))
         self.b_next.setToolTip("Następna strona")
-        for b in (self.b_prev, self.b_next):
+        self.b_cont = QToolButton()
+        self.b_cont.setIcon(QIcon.fromTheme("view-pages-continuous"))
+        self.b_cont.setText("Ciągły")
+        self.b_cont.setToolTip("Przewijanie ciągłe: strony jedna pod drugą, jak w PDF-ie")
+        self.b_single = QToolButton()
+        self.b_single.setIcon(QIcon.fromTheme("view-pages-single"))
+        self.b_single.setText("Strona")
+        self.b_single.setToolTip("Strona po stronie: cała strona w oknie, kółko myszy przełącza strony")
+        self.modes = QButtonGroup(self)
+        self.modes.setExclusive(True)
+        for b in (self.b_prev, self.b_next, self.b_cont, self.b_single):
             b.setFocusPolicy(Qt.NoFocus)
             b.setAutoRaise(True)
+        for b in (self.b_cont, self.b_single):
+            b.setCheckable(True)
+            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            self.modes.addButton(b)
+        self.b_cont.setChecked(True)
+        self.b_cont.clicked.connect(lambda: self.set_mode("ciagly"))
+        self.b_single.clicked.connect(lambda: self.set_mode("strona"))
         self.b_prev.clicked.connect(lambda: self.go(self.page - 1))
         self.b_next.clicked.connect(lambda: self.go(self.page + 1))
         self.info = QLabel()
@@ -484,6 +494,8 @@ class DjvuPage(QWidget):
         nav.addWidget(self.info)
         nav.addWidget(self.b_next)
         nav.addStretch(1)
+        nav.addWidget(self.b_cont)
+        nav.addWidget(self.b_single)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.scroll, 1)
@@ -494,33 +506,230 @@ class DjvuPage(QWidget):
         import shutil
         return bool(shutil.which("ddjvu"))
 
+    # ---- wczytanie
     def load(self, path):
         """Zwraca liczbę stron (0 = nie da się pokazać)."""
-        import shutil
-        import subprocess
         if not self.available():
             return 0
+        self.clear()
         path = os.path.abspath(path)          # djvulibre nie zna „--”: nazwa nie może zaczynać się od „-”
-        self.pages = 0
-        if shutil.which("djvused"):
-            try:
-                r = subprocess.run(["djvused", "-e", "n", path], capture_output=True, text=True, timeout=5)
-                self.pages = int(r.stdout.strip() or 0)
-            except (OSError, ValueError, subprocess.TimeoutExpired):
-                self.pages = 0
+        self.pages, self.sizes = self._probe(path)
+        if len(self.sizes) != self.pages:
+            self.sizes = []
         self.path = path
-        self.page = 0
+        self.page = 1
         self.zoom = 1.0
-        self.go(1)
+        cfg = MediaPage._config()
+        mode = (cfg or {}).get(self.CFG_KEY, "ciagly")
+        self._apply_mode(mode if mode in ("ciagly", "strona") else "ciagly")
+        self._layout()
+        self.scroll.verticalScrollBar().setValue(0)
+        self.scroll.horizontalScrollBar().setValue(0)
+        self._update_nav()
+        self._pump()
         return max(1, self.pages)
 
-    def _wheel(self, e):
-        """Kółko na końcu strony przechodzi na następną, na początku na poprzednią (jak w PDF-ach, 1.3)."""
-        import time
+    def _probe(self, path):
+        """Liczba stron i ich rozmiary w pikselach przy DPI (pusta lista = nieznane)."""
+        import re
+        import shutil
+        import subprocess
+        pages, sizes = 0, []
+        if shutil.which("djvused"):
+            try:
+                r = subprocess.run(["djvused", "-e", "n; size", path], capture_output=True, text=True, timeout=8)
+                lines = r.stdout.split("\n")
+                pages = int(lines[0].strip() or 0)
+                for ln in lines[1:]:
+                    m = re.search(r"width=(\d+)\s+height=(\d+)", ln)
+                    if m:
+                        sizes.append((int(m.group(1)), int(m.group(2))))
+            except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+                return 0, []
+        return pages, sizes
+
+    def _busy(self):
+        return self.proc.state() != self.proc.ProcessState.NotRunning
+
+    def _render(self, n):
+        """Zaczyna renderowanie strony n w tle; po końcu woła _done."""
+        self._out = os.path.join(self._tmp, f"p{n}.ppm")
+        self._job = (self.path, n)
+        self.proc.start("ddjvu", ["-format=ppm", f"-page={n}", f"-scale={self.DPI}", self.path, self._out])
+
+    def _want_sharper(self, n):
+        return False
+
+    def clear(self):
+        if self.proc.state() != self.proc.ProcessState.NotRunning:
+            self.proc.kill()
+            self.proc.waitForFinished(1000)
+        self.path = None
+        self._job = None
+        self.cache.clear()
+        self.failed.clear()
+        self.canvas._scaled.clear()
+        self.canvas.rects = {}
+
+    # ---- tryby
+    def _continuous(self):
+        """Tryb ciągły działa tylko, gdy znamy liczbę i rozmiary stron (djvused)."""
+        return self.mode == "ciagly" and bool(self.sizes)
+
+    def _apply_mode(self, mode):
+        self.mode = mode
+        for b, m in ((self.b_cont, "ciagly"), (self.b_single, "strona")):
+            b.blockSignals(True)
+            b.setChecked(m == mode)
+            b.blockSignals(False)
+        self.b_cont.setEnabled(bool(self.sizes) or not self.path)
+
+    def set_mode(self, mode):
+        if mode == self.mode:
+            return
+        cfg = MediaPage._config()
+        if cfg is not None and cfg.get(self.CFG_KEY) != mode:
+            cfg[self.CFG_KEY] = mode
+            cfg.save()
+        page = self.page
+        self._apply_mode(mode)
+        self.zoom = 1.0
+        self._acc = 0
+        self._layout()
+        self.go(page, force=True)
+
+    # ---- układ stron
+    def _size(self, n):
+        if self.sizes and 0 < n <= len(self.sizes):
+            return self.sizes[n - 1]
+        pix = self.cache.get(n)
+        if pix is not None:
+            return pix.width(), pix.height()
+        return 1240, 1754                       # A4 przy 150 dpi, zanim poznamy prawdziwy rozmiar
+
+    def _fits_page(self):
+        """Tryb strony bez powiększenia: cała strona w oknie, kółko przełącza strony."""
+        return not self._continuous() and self.zoom <= 1.0
+
+    def _layout(self, anchor=None):
+        from PySide6.QtCore import QRect
+        vp = self.scroll.viewport()
+        vw, vh, g = max(50, vp.width()), max(50, vp.height()), self.GAP
+        rects = {}
+        if self._continuous():
+            # skala z typowej szerokości strony (mediana), żeby jedna rozkładówka nie pomniejszała całej książki;
+            # szersze strony dopasowujemy osobno do szerokości okna
+            widths = sorted(w for w, h in self.sizes)
+            fit = (vw - 2 * g) * self.zoom
+            s = max(0.01, fit / max(1, widths[len(widths) // 2]))
+            scales = [min(s, fit / max(1, w)) for w, h in self.sizes]
+            cw = max(vw, max(int(w * k) for (w, h), k in zip(self.sizes, scales)) + 2 * g)
+            y = g
+            for n, ((w, h), k) in enumerate(zip(self.sizes, scales), 1):
+                pw, ph = max(1, int(w * k)), max(1, int(h * k))
+                rects[n] = QRect((cw - pw) // 2, y, pw, ph)
+                y += ph + g
+            ch = max(vh, y)
+            self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        else:
+            w, h = self._size(self.page)
+            s = max(0.01, min((vw - 2 * g) / max(1, w), (vh - 2 * g) / max(1, h)) * self.zoom)
+            pw, ph = max(1, int(w * s)), max(1, int(h * s))
+            cw, ch = max(vw, pw + 2 * g), max(vh, ph + 2 * g)
+            rects[self.page] = QRect((cw - pw) // 2, (ch - ph) // 2, pw, ph)
+            pol = Qt.ScrollBarAlwaysOff if self.zoom <= 1.0 else Qt.ScrollBarAsNeeded
+            self.scroll.setVerticalScrollBarPolicy(pol)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded if self.zoom > 1.0 else Qt.ScrollBarAlwaysOff)
+        self.canvas.rects = rects
+        self.canvas.resize(cw, ch)
+        self.canvas.update()
+        if anchor is not None:
+            self._restore(anchor)
+
+    def _anchor(self, at_y=None):
+        """Zapamiętuje, który punkt której strony jest w danym miejscu okna (do odtworzenia po zmianie układu)."""
         bar = self.scroll.verticalScrollBar()
-        dy = e.angleDelta().y()
-        if dy == 0 or time.monotonic() < self._flip_block:
+        hb = self.scroll.horizontalScrollBar()
+        vh = self.scroll.viewport().height()
+        y_view = vh // 3 if at_y is None else at_y
+        y = bar.value() + y_view
+        for n, r in self.canvas.rects.items():
+            if y <= r.bottom() + self.GAP:
+                cw = max(1, self.canvas.width())
+                return n, (y - r.top()) / max(1, r.height()), y_view, (hb.value() + self.scroll.viewport().width() / 2) / cw
+        return None
+
+    def _restore(self, anchor):
+        n, frac, y_view, xfrac = anchor
+        r = self.canvas.rects.get(n)
+        if r is None:
+            return
+        self.scroll.verticalScrollBar().setValue(int(r.top() + frac * r.height() - y_view))
+        hb = self.scroll.horizontalScrollBar()
+        hb.setValue(int(xfrac * self.canvas.width() - self.scroll.viewport().width() / 2))
+
+    def eventFilter(self, obj, e):
+        if e.type() == QEvent.Resize and obj is self.scroll.viewport() and self.path:
+            QTimer.singleShot(0, lambda a=self._anchor(): self._relayout(a))
+        return False
+
+    def _relayout(self, anchor):
+        if self.path:
+            self._layout(anchor if self._continuous() else None)
+            self._pump()
+
+    # ---- przewijanie i strony
+    def _visible(self):
+        bar = self.scroll.verticalScrollBar()
+        top, bottom = bar.value(), bar.value() + self.scroll.viewport().height()
+        return [n for n, r in self.canvas.rects.items() if r.bottom() >= top and r.top() <= bottom]
+
+    def _scrolled(self, _v=None):
+        if not self._continuous() or not self.canvas.rects:
+            return
+        a = self._anchor()
+        if a and a[0] != self.page:
+            self.page = a[0]
+            self._update_nav()
+        self._pump()
+
+    def go(self, n, force=False):
+        if not self.path or n < 1 or (self.pages and n > self.pages) or n in self.failed:
+            return
+        if n == self.page and not force:
+            return
+        self.page = n
+        if self._continuous():
+            r = self.canvas.rects.get(n)
+            if r is not None:
+                self.scroll.verticalScrollBar().setValue(r.top() - self.GAP)
+        else:
+            self._layout()
+            bar = self.scroll.verticalScrollBar()
+            where, self._after_load = self._after_load, None
+            bar.setValue(bar.maximum() if where == "bottom" else bar.minimum())
+        self._update_nav()
+        self._pump()
+
+    def _wheel(self, e):
+        """Ciągły: zwykłe płynne przewijanie. Strona: każdy ząbek kółka = następna/poprzednia strona;
+        po powiększeniu kółko przewija stronę, a na jej końcu przechodzi na kolejną."""
+        import time
+        if self._continuous():
             return False
+        dy = e.angleDelta().y()
+        if dy == 0:
+            return False
+        if self._fits_page():
+            self._acc += dy
+            while abs(self._acc) >= 120:
+                step = -1 if self._acc > 0 else 1
+                self._acc += 120 * step
+                self.go(self.page + step)
+            return True
+        bar = self.scroll.verticalScrollBar()
+        if time.monotonic() < self._flip_block:
+            return True
         if dy < 0 and bar.value() >= bar.maximum() and (not self.pages or self.page < self.pages):
             self._after_load = "top"
             self._flip_block = time.monotonic() + 0.35
@@ -533,45 +742,19 @@ class DjvuPage(QWidget):
             return True
         return False
 
-    def _zoom(self, step, _at):
+    def _zoom(self, step, at):
+        a = self._anchor(at.y()) if self._continuous() else None
         self.zoom = max(0.2, min(8.0, self.zoom * (1.25 if step > 0 else 0.8)))
-        self._fit()
+        if abs(self.zoom - 1.0) < 0.05:
+            self.zoom = 1.0
+        self._layout(a)
+        self._pump()
 
     def _reset(self):
+        a = self._anchor() if self._continuous() else None
         self.zoom = 1.0
-        self._fit()
-
-    def go(self, n):
-        if not self.path or n < 1 or (self.pages and n > self.pages):
-            return
-        self.page = n
-        self._update_nav()
-        if self.proc.state() != self.proc.ProcessState.NotRunning:
-            self.proc.kill()
-            self.proc.waitForFinished(1000)
-        self._out = os.path.join(self._tmp, f"p{n}.ppm")
-        self._job = (self.path, n)
-        self.label.setText("Wczytywanie strony…")
-        self.proc.start("ddjvu", ["-format=ppm", f"-page={n}", f"-scale={self.DPI}", self.path, self._out])
-
-    def _done(self, code, status):
-        if getattr(self, "_job", None) != (self.path, self.page):
-            return
-        pix = QPixmap(self._out)
-        try:
-            os.remove(self._out)
-        except OSError:
-            pass
-        if pix.isNull():
-            self._pix = QPixmap()
-            self.label.setText("Nie udało się odczytać tej strony.")
-            return
-        self._pix = pix
-        self._fit()
-        where, self._after_load = self._after_load, None
-        if where:
-            bar = self.scroll.verticalScrollBar()
-            QTimer.singleShot(0, lambda: bar.setValue(bar.minimum() if where == "top" else bar.maximum()))
+        self._layout(a)
+        self._pump()
 
     def _update_nav(self):
         total = self.pages or "?"
@@ -579,25 +762,193 @@ class DjvuPage(QWidget):
         self.b_prev.setEnabled(self.page > 1)
         self.b_next.setEnabled(not self.pages or self.page < self.pages)
 
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self._fit()
+    # ---- renderowanie w tle (jedna strona naraz, najpierw widoczne)
+    def _wanted(self):
+        if self._continuous():
+            vis = self._visible() or [self.page]
+            want = list(vis) + [max(vis) + 1, min(vis) - 1, max(vis) + 2]
+        else:
+            want = [self.page, self.page + 1, self.page - 1]
+        last = self.pages or self.page + 1
+        out = []
+        for n in want:
+            if 1 <= n <= last and n not in out:
+                out.append(n)
+        return out
 
-    def _fit(self):
-        if self._pix.isNull():
+    def _pump(self):
+        if not self.path or self._busy():
             return
-        w = max(50, self.scroll.viewport().width() - 4)
-        w = int(min(w, self._pix.width()) * self.zoom)
-        dpr = self.devicePixelRatioF()
-        pix = self._pix.scaledToWidth(int(w * dpr), Qt.SmoothTransformation)
-        pix.setDevicePixelRatio(dpr)
-        self.label.setPixmap(pix)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded if self.zoom > 1.0 else Qt.ScrollBarAlwaysOff)
+        for n in self._wanted():
+            if n in self.cache and not self._want_sharper(n):
+                self.cache.move_to_end(n)
+            elif n not in self.failed:
+                self._render(n)
+                return
+
+    def _done(self, code=0, status=None):
+        job, self._job = self._job, None
+        if job is None or job[0] != self.path:
+            self._pump()
+            return
+        n = job[1]
+        pix = QPixmap(self._out)
+        try:
+            os.remove(self._out)
+        except OSError:
+            pass
+        self._finish(n, pix)
+
+    def _finish(self, n, pix):
+        if pix.isNull():
+            self.failed.add(n)
+            if not self.pages and n > 1:          # nieznana liczba stron (brak djvused): to był koniec
+                self.pages = n - 1
+                if self.page > self.pages:
+                    self.go(self.pages)
+            self._update_nav()
+            self._pump()
+            return
+        self.cache[n] = pix
+        while len(self.cache) > self.CACHE:
+            old = next(iter(self.cache))
+            if old in self._wanted():
+                self.cache.move_to_end(old)
+                if len(self.cache) <= len(self._wanted()):
+                    break
+                continue
+            del self.cache[old]
+        w, h = self._size(n)
+        if self.sizes and abs(pix.width() / max(1, pix.height()) - w / max(1, h)) > 0.02:
+            # strona obrócona albo djvused podał inny kształt – poprawiamy układ, żeby nic się nie rozjechało
+            a = self._anchor() if self._continuous() else None
+            self.sizes[n - 1] = (round(h * pix.width() / max(1, pix.height())), h)
+            self._layout(a)
+        elif not self.sizes and n == self.page:
+            self._layout()
+        self.canvas.update()
+        self._pump()
+
+
+class PdfPage(DjvuPage):
+    """PDF (od 1.8 jak DjVu): tryb ciągły (strony jedna pod drugą) i tryb strony (cała strona w oknie,
+    ząbek kółka = następna strona), Ctrl+kółko powiększa, środkowy przycisk przesuwa. Wybór trybu zapamiętany
+    w configu jako pdf_view. Strony renderuje QtPdf (pakiet pyside6 / qt6-webengine), a bez niego pdftoppm
+    (poppler) w tle; rozmiary stron z QPdfDocument albo „pdfinfo”. Strony są renderowane w rozdzielczości
+    ekranu, więc przy powiększeniu tekst zostaje ostry (do MAXW pikseli szerokości)."""
+
+    CFG_KEY = "pdf_view"
+    MAXW = 4000
+
+    def __init__(self):
+        super().__init__()
+        self.doc = None
+        self._qt_busy = False
+        try:
+            from PySide6.QtPdf import QPdfDocument
+            self.doc = QPdfDocument(self)
+        except ImportError:
+            pass
+
+    def available(self):
+        import shutil
+        return self.doc is not None or bool(shutil.which("pdftoppm"))
+
+    def _probe(self, path):
+        import re
+        import shutil
+        import subprocess
+        if self.doc is not None:
+            self.doc.close()
+            self.doc.load(path)
+            n = self.doc.pageCount()
+            sizes = []
+            for i in range(n):
+                ps = self.doc.pagePointSize(i)
+                sizes.append((max(1, round(ps.width() * self.DPI / 72)), max(1, round(ps.height() * self.DPI / 72))))
+            return n, sizes
+        if not shutil.which("pdfinfo"):
+            return 0, []
+        try:
+            r = subprocess.run(["pdfinfo", "-f", "1", "-l", "100000", path], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return 0, []
+        pages, sizes = 0, []
+        for ln in r.stdout.splitlines():
+            m = re.match(r"Pages:\s+(\d+)", ln)
+            if m:
+                pages = int(m.group(1))
+            m = re.match(r"Page\s+\d+\s+size:\s+([\d.]+)\s+x\s+([\d.]+)", ln)
+            if m:
+                sizes.append((max(1, round(float(m.group(1)) * self.DPI / 72)),
+                              max(1, round(float(m.group(2)) * self.DPI / 72))))
+        return pages, sizes
+
+    def _need_w(self, n):
+        r = self.canvas.rects.get(n)
+        w = self._size(n)[0]
+        if r is not None:
+            w = max(w, int(r.width() * self.canvas.devicePixelRatioF()))
+        return min(self.MAXW, w)
+
+    def _want_sharper(self, n):
+        pix = self.cache.get(n)
+        return pix is not None and pix.width() < self._need_w(n) * 0.85 and pix.width() < self.MAXW * 0.85
+
+    def _busy(self):
+        return self._qt_busy or super()._busy()
+
+    def _render(self, n):
+        w = self._need_w(n)
+        self._job = (self.path, n)
+        if self.doc is not None:
+            self._qt_busy = True
+            QTimer.singleShot(0, lambda n=n, w=w, p=self.path: self._render_qt(n, w, p))
+            return
+        self._out = os.path.join(self._tmp, f"p{n}")
+        self.proc.start("pdftoppm", ["-png", "-f", str(n), "-l", str(n), "-scale-to-x", str(w), "-scale-to-y", "-1",
+                                     "-singlefile", self.path, self._out])
+
+    def _render_qt(self, n, w, path):
+        from PySide6.QtCore import QSize
+        self._qt_busy = False
+        job, self._job = self._job, None
+        if path != self.path or job != (path, n):
+            self._pump()
+            return
+        sw, sh = self._size(n)
+        img = self.doc.render(n - 1, QSize(w, max(1, round(w * sh / max(1, sw)))))
+        if not img.isNull():                   # przezroczyste tło PDF-a -> białe, jak na papierze
+            from PySide6.QtGui import QImage, QPainter
+            bg = QImage(img.size(), QImage.Format_RGB32)
+            bg.fill(Qt.white)
+            qp = QPainter(bg)
+            qp.drawImage(0, 0, img)
+            qp.end()
+            img = bg
+        self._finish(n, QPixmap.fromImage(img))
+
+    def _done(self, code=0, status=None):
+        if self.doc is None and self._job is not None:
+            self._out_png = self._out + ".png"
+            job, self._job = self._job, None
+            if job[0] != self.path:
+                self._pump()
+                return
+            pix = QPixmap(self._out_png)
+            try:
+                os.remove(self._out_png)
+            except OSError:
+                pass
+            self._finish(job[1], pix)
+            return
+        super()._done(code, status)
 
     def clear(self):
-        if self.proc.state() != self.proc.ProcessState.NotRunning:
-            self.proc.kill()
-        self.path = None
+        self._qt_busy = False
+        super().clear()
+        if self.doc is not None:
+            self.doc.close()
 
 
 class C64Page(QWidget):
@@ -887,7 +1238,14 @@ class PreviewPane(QWidget):
         self.b_hexedit.setToolTip("Otwórz plik w edytorze hex (Ctrl+Shift+F4)")
         self.b_hexedit.clicked.connect(self._hex_edit)
         self.b_hexedit.hide()
-        self.buttons = [self.b_hex, self.b_hexedit, b_open, b_prop]
+        self.b_slides = QPushButton(QIcon.fromTheme("view-presentation"), "Pokaz slajdów")
+        self.b_slides.setToolTip("Obrazki z tego folderu na pełnym ekranie (Ctrl+Alt+I). PPM na obrazku: tapeta.")
+        self.b_slides.clicked.connect(self._slideshow)
+        self.b_slides.hide()
+        self.stack.currentChanged.connect(lambda _i: self.b_slides.setVisible(self.stack.currentWidget() is self.image))
+        self.image.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.image.customContextMenuRequested.connect(self._image_menu)
+        self.buttons = [self.b_slides, self.b_hex, self.b_hexedit, b_open, b_prop]
         if close_button:
             self.b_close = QPushButton(QIcon.fromTheme("window-close"), "Zamknij")
             self.buttons.append(self.b_close)
@@ -921,6 +1279,10 @@ class PreviewPane(QWidget):
             self.model3d.stop()
 
     def show_path(self, path, force=False):
+        self._show_path(path, force)
+        self.b_slides.setVisible(self.stack.currentWidget() is self.image and bool(self.path))
+
+    def _show_path(self, path, force=False):
         if not path or (path == self.path and not force):
             return
         self.media.stop()
@@ -1069,8 +1431,7 @@ class PreviewPane(QWidget):
             n = self.pdf.load(path)
             if n:
                 self.stack.setCurrentWidget(self.pdf)
-                self.status.setText(self.status.text() + f" · stron: {n}" if self.pdf.doc is not None
-                                    else self.status.text() + " · pierwsza strona")
+                self.status.setText(self.status.text() + f" · stron: {self.pdf.pages or '?'}")
                 return
         from .filepanel import load_thumbnail
         thumb = load_thumbnail(path, 0)          # 0 = tylko gotowe miniatury z pamięci KDE
@@ -1214,6 +1575,30 @@ class PreviewPane(QWidget):
         if self.path:
             from .openwith import open_default
             open_default(self.path, self)
+
+    def _main_win(self):
+        w = self.window()
+        return w.parent() if isinstance(w, QDialog) and w.parent() is not None else w
+
+    def _slideshow(self):
+        if self.path:
+            from . import slideshow
+            slideshow.start(self._main_win(), self.path)
+
+    def _image_menu(self, pos):
+        """1.8: PPM na obrazku w podglądzie – tapeta i pokaz slajdów."""
+        if not self.path:
+            return
+        from PySide6.QtWidgets import QMenu
+        from . import archive, wallpaper
+        m = QMenu(self)
+        wm = m.addMenu("Ustaw jako tapetę na")
+        wallpaper.fill_menu(wm, self._main_win(), lambda p=self.path: p)
+        if not archive.inside(self.path):
+            m.addAction(QIcon.fromTheme("view-presentation"), "Pokaz slajdów (Ctrl+Alt+I)", self._slideshow)
+        m.addSeparator()
+        m.addAction(QIcon.fromTheme("zoom-fit-best"), "Dopasuj do okna", self.image._reset)
+        m.exec(self.image.mapToGlobal(pos))
 
     def _props(self):
         if self.path:

@@ -62,6 +62,9 @@ Działania:
   rc.uruchom("make", terminal=True)  … w oknie Konsole
   rc.uruchom("du -sh *", czekaj=True)  … i zwróć wynik jako tekst
   rc.schowek("tekst")                do schowka
+  rc.rozpakuj(rc.zaznaczone)         (1.6) pliki z archiwum albo obrazu dysku → prawdziwe
+                                     pliki do czytania (w panelu archiwum to puste „szkielety”)
+  rc.jest_program("lame")            (1.6) True, gdy program jest zainstalowany
 
 
 2a. WŁASNY PODGLĄD POD F3 (od wersji 1.5)
@@ -93,6 +96,10 @@ w panelu). Zamiast @polecenie piszesz @podglad z wzorcami nazw plików:
 
 Przykłady: przyklad_6_podglad_csv.py (tabela), przyklad_7_podglad_koala.py
 (obrazki Koala Paintera z C64 rysowane piksel po pikselu).
+
+Przykład 8 (1.6): przyklad_8_muzyka_do_mp3.py – zaznaczone moduły MOD/XM i pliki SID
+zamienia na MP3 w drugim panelu (openmpt123 / sidplayfp + lame, postęp w Konsole).
+Pokazuje, jak czytać tytuł z nagłówka pliku i jak złożyć jedno długie polecenie fish.
 
 
 3. TROCHĘ PYTHONA, KTÓRY SIĘ PRZYDA
@@ -127,3 +134,13 @@ f-napisy:  f"Plików: {len(rc.zaznaczone)}"
   (np. ~/Programy/ravcommander/uruchom.sh), żeby to widzieć.
 - Wcięcia mają znaczenie: 4 spacje na poziom, bez mieszania z tabulatorami.
 - Po każdej zmianie: Ctrl+Alt+R (Przeładuj wtyczki).
+
+
+5. ZADANIA DO ĆWICZEŃ
+---------------------
+
+Pliki zaczynające się od „_zadanie_” to szkielety do samodzielnego uzupełnienia (program ich nie wczytuje,
+póki nie zmienisz nazwy – bez podkreślnika):
+- _zadanie_ripper_modow.py – zadanie 1: wycinanie modułów ProTrackera (1.6),
+- _zadanie_hiscore.py      – zadanie 2: tabela rekordów z dyskietki C64, kody ekranowe i BCD (1.7).
+Opisy: ~/Projekty/ravcommander/zadania/

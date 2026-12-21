@@ -7,6 +7,9 @@ kolejny zapis i szukaj tylko wśród wyników.
 
 Sprawdzane zapisy liczby: 8/16/32 bit, LE (PC, C64) i BE (Amiga), opcjonalnie BCD i „o 1 mniej”
 (gra pokazuje 3 życia, a w pamięci jest 2).
+
+Od 1.6 zamiast zapisów gry można dać zrzuty stanu emulatora (VICE .vsf, WinUAE/FS-UAE/Amiberry .uss) –
+memdump.py wyciąga z nich pamięć, a wyniki są adresami w pamięci C64/Amigi.
 """
 import os
 from pathlib import Path
@@ -132,9 +135,12 @@ class CheatFinder(QWidget):
         self.setWindowTitle("Szukacz wartości w zapisach gier – Rav Commander")
         self.resize(980, 680)
         self.results = []
+        self.mems = None
 
         intro = QLabel("Zrób w grze kilka zapisów i zapamiętaj, ile było np. żyć. Dodaj pliki od najstarszego "
-                       "i przy każdym wpisz warunek. Zostaną adresy pasujące we wszystkich plikach.")
+                       "i przy każdym wpisz warunek. Zostaną adresy pasujące we wszystkich plikach. "
+                       "Zamiast zapisów mogą być zrzuty stanu emulatora (VICE .vsf, WinUAE/Amiberry .uss) – "
+                       "wtedy wyniki są adresami w pamięci C64/Amigi.")
         intro.setWordWrap(True)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Plik zapisu (od najstarszego)", "Warunek", "Wartość"])
@@ -305,6 +311,16 @@ class CheatFinder(QWidget):
             except OSError as e:
                 QMessageBox.warning(self, "Szukacz", f"Nie można odczytać {p}:\n{e}")
                 return
+        # 1.6: zrzuty pamięci emulatorów (VICE .vsf, UAE/Amiberry .uss) – szukamy w samej pamięci komputera
+        from . import memdump
+        mems = [memdump.detect(d) for d in datas]
+        if any(mems) and not all(mems):
+            QMessageBox.warning(self, "Szukacz", "Na liście są i zrzuty emulatora, i zwykłe pliki – użyj jednego "
+                                "rodzaju naraz.")
+            return
+        self.mems = mems if all(mems) else None
+        if self.mems:
+            datas = [m.ram for m in self.mems]
         sizes = {len(d) for d in datas}
         only = [(r[0], r[1], r[2]) for r in self.results] if self.cb_only.isChecked() and self.results else None
 
@@ -319,6 +335,8 @@ class CheatFinder(QWidget):
         self.results = res
         self.show_results(rows, cut)
         note = "" if len(sizes) == 1 else " · pliki mają różne rozmiary – porównano do długości najkrótszego"
+        if self.mems:
+            note = f" · {self.mems[-1].label}: adresy w pamięci komputera"
         self._msg(f"Gotowe{note}")
 
     def show_results(self, rows, cut=False):
@@ -327,7 +345,8 @@ class CheatFinder(QWidget):
         self.res.setHeaderLabels(heads)
         for r in self.results[:MAX_RESULTS]:
             off, _t, _d, desc, vals = r
-            it = QTreeWidgetItem([f"{off:08X}", desc] + ["—" if v is None else str(v) for v in vals])
+            adr = self.mems[-1].addr(off) if getattr(self, "mems", None) else f"{off:08X}"
+            it = QTreeWidgetItem([adr, desc] + ["—" if v is None else str(v) for v in vals])
             it.setToolTip(0, f"{off} dziesiętnie")
             self.res.addTopLevelItem(it)
         for c in range(len(heads)):
@@ -363,6 +382,11 @@ class CheatFinder(QWidget):
             return
         from .hexview import open_editor
         off, t = sel[0][0], sel[0][1]
+        if getattr(self, "mems", None):
+            off = self.mems[-1].to_file(off)
+            if off is None:
+                self._msg("Pamięć w tym zrzucie jest skompresowana – podejrzyj ją w monitorze emulatora")
+                return
         ed = open_editor(self.win, rows[-1][0], editable=False, offset=off)
         ed.view.goto(off, hexmarks.type_size(t))
 
@@ -377,10 +401,14 @@ class CheatFinder(QWidget):
         r = sel[0]
         if r[2]:
             name += " (−1)"
-        for p, _c, _v in self.rows():
+        mems = getattr(self, "mems", None)
+        for k, (p, _c, _v) in enumerate(self.rows()):
+            off = mems[k].to_file(r[0]) if mems and k < len(mems) else r[0]
+            if off is None:
+                continue
             have = hexmarks.marks_for(p)
-            if not any(m["off"] == r[0] and m.get("type") == r[1] for m in have):
-                hexmarks.add_mark(p, name.strip(), r[0], r[1])
+            if not any(m["off"] == off and m.get("type") == r[1] for m in have):
+                hexmarks.add_mark(p, name.strip(), off, r[1])
         self._msg(f"Zakładka „{name}” dodana we wszystkich plikach z listy (edytor hex, Ctrl+Shift+F4)")
 
     def set_value(self):
@@ -396,6 +424,14 @@ class CheatFinder(QWidget):
             return
         i = names.index(s)
         path = rows[i][0]
+        mems = getattr(self, "mems", None)
+        if mems and i < len(mems):
+            foff = mems[i].to_file(off)
+            if foff is None:
+                QMessageBox.information(self, "Zmień wartość", "Pamięć w tym zrzucie jest skompresowana. Zmień wartość "
+                                        f"w monitorze emulatora pod adresem {mems[i].addr(off)}.")
+                return
+            off = foff
         from .hexview import HexEditor
         why = HexEditor._read_only_reason(path)
         if why:

@@ -6,6 +6,7 @@
 - Amiga .dms – zamiana na .adf programem `undms` (AUR: undms) albo `xdms`, dalej jak zwykła dyskietka,
 - Atari ST .st i .msa – dyskietka FAT12 (MSA rozpakowujemy sami),
 - ZX Spectrum .tap i .tzx – pliki z taśmy (program BASIC → .bas, kod → .code, tablice → .dat),
+- C64 .tap (podpis „C64-TAPE-RAW”) i .t64 – pliki z taśmy Commodore (1.9, tape.py),
 - Macintosh: obrazy dyskietek i dysków HFS (.dsk, .image, .dc42, .hfv, .img; też Disk Copy 4.2).
 (.lha/.lzh obsługuje 7-Zip w archive.py.)
 """
@@ -22,7 +23,7 @@ from .retro import HFS_EPOCH, ImageError, _clean, _HfsFS, _unique
 
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "rav-commander"
 MAC_EXT = {".dsk", ".image", ".dc42", ".hfv", ".img", ".dmg_hfs", ".hda"}
-EXT = {".lzx", ".dms", ".st", ".msa", ".tap", ".tzx"} | MAC_EXT
+EXT = {".lzx", ".dms", ".st", ".msa", ".tap", ".tzx", ".t64"} | MAC_EXT
 
 
 def _ext(path):
@@ -49,8 +50,20 @@ def _is_disc(path):
     return disc.is_disc(path)
 
 
+def _is_spis(path):
+    from . import spis                       # 1.6: spis folderu (.rcspis) otwierany jak folder
+    return spis.is_spis(path)
+
+
+def _c64_tap(path):
+    from . import tape
+    return tape.is_c64_tap(path)
+
+
 def is_retro2(path):
     e = _ext(path)
+    if e == ".rcspis":
+        return _is_spis(path)
     if e in MAC_EXT and _mac_offset(path) is not None:
         return True
     if e in EXT and e not in MAC_EXT:
@@ -384,9 +397,15 @@ def _mac_open(f, path):
 # ============================================================================ wejście
 def list_entries(path):
     e = _ext(path)
+    if e == ".rcspis":
+        from . import spis
+        return spis.list_entries(path)
     if e not in EXT or (e in MAC_EXT and _mac_offset(path) is None):
         from . import disc
         return disc.list_entries(path)
+    if e == ".t64" or (e == ".tap" and _c64_tap(path)):
+        from . import tape                   # 1.9: taśmy C64
+        return tape.list_entries(path)
     mt = os.path.getmtime(path)
     if e == ".lzx":
         return _lzx_list(path)
@@ -422,9 +441,15 @@ def _write_selected(entries, rels, dest, progress, cancel, read):
 
 def extract(path, rels, dest, progress, cancel):
     e = _ext(path)
+    if e == ".rcspis":
+        from . import spis
+        return spis.extract(path, rels, dest, progress, cancel)
     if e not in EXT or (e in MAC_EXT and _mac_offset(path) is None):
         from . import disc
         return disc.extract(path, rels, dest, progress, cancel)
+    if e == ".t64" or (e == ".tap" and _c64_tap(path)):
+        from . import tape
+        return tape.extract(path, rels, dest, progress, cancel)
     if e == ".lzx":
         return _lzx_extract(path, rels, dest, progress, cancel)
     if e == ".dms":

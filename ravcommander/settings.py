@@ -51,10 +51,14 @@ class SettingsDialog(QDialog):
         self.cb_queue.setToolTip("Wyłączone = wszystkie operacje idą naraz. W oknie operacji z kolejki jest "
                                  "przycisk „Start od razu”.")
         self.cb_queue.setChecked(self.config.get("copy_queue", True))
+        self.cb_sortnew = QCheckBox("Nowy katalog/plik (F7, Utwórz nowy) od razu ustawiaj na miejscu wg sortowania")
+        self.cb_sortnew.setToolTip("Wyłączone = nowy element zostaje na dole listy, dopóki nie odświeżysz panelu.")
+        self.cb_sortnew.setChecked(self.config.get("sort_new_items", True))
         self.cb_overwrite.setChecked(self.config["confirm_overwrite"])
         self.cb_copy.setChecked(self.config["confirm_copy"])
         self.cb_move.setChecked(self.config["confirm_move"])
-        for cb in (self.cb_overwrite, self.cb_copy, self.cb_move, self.cb_trash, self.cb_imgw, self.cb_arcw, self.cb_queue):
+        for cb in (self.cb_overwrite, self.cb_copy, self.cb_move, self.cb_trash, self.cb_imgw, self.cb_arcw, self.cb_queue,
+                   self.cb_sortnew):
             lay.addWidget(cb)
         from PySide6.QtWidgets import QDoubleSpinBox
         hx = QHBoxLayout()
@@ -400,6 +404,7 @@ class SettingsDialog(QDialog):
         c["confirm_image_write"] = self.cb_imgw.isChecked()
         c["confirm_archive_write"] = self.cb_arcw.isChecked()
         c["copy_queue"] = self.cb_queue.isChecked()
+        c["sort_new_items"] = self.cb_sortnew.isChecked()
         c["hex_compare_limit_mb"] = self.sp_hexcmp.value()
         c["context_menu"] = self.menu_items()
         c["theme"] = "dark" if self.cb_dark.isChecked() else "system"

@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
 from .fileops import human_size
 
 CHUNK = 4 * 1024 * 1024
+SYNC_FROM = 16 * 1024 * 1024      # 2.0: pliki od tego rozmiaru zapisujemy na dysk porcjami (prawdziwy postęp)
+SYNC_EVERY = 32 * 1024 * 1024
 
 REPLACE, SKIP, RENAME, REPLACE_OLDER, CANCEL = "replace", "skip", "rename", "older", "cancel"
 
@@ -163,6 +165,8 @@ class _Worker(QObject):
             return
         size = st.st_size
         cur = 0
+        big = size >= SYNC_FROM
+        unsynced = 0
         try:
             with open(src, "rb") as fi, open(dst, "wb") as fo:
                 while True:
@@ -173,7 +177,16 @@ class _Worker(QObject):
                     fo.write(buf)
                     cur += len(buf)
                     self.done += len(buf)
+                    unsynced += len(buf)
+                    if big and unsynced >= SYNC_EVERY:
+                        # 2.0: bez tego Linux zbiera gigabajty w pamięci (pamięć podręczna zapisu), pasek
+                        # dochodzi do 100%, a dysk zapisuje jeszcze przez minuty. Zapis porcjami = prawdziwy postęp.
+                        self._flush(fo)
+                        unsynced = 0
                     self.progress.emit(self.done, self.total, src.name, cur, size)
+                if big:
+                    self.status.emit(f"{src.name} – zapisuję na dysk…")
+                    self._flush(fo)
             shutil.copystat(src, dst, follow_symlinks=False)
         except BaseException:
             try:
@@ -181,6 +194,16 @@ class _Worker(QObject):
             except OSError:
                 pass
             raise
+
+    @staticmethod
+    def _flush(fo):
+        """Zapisuje na dysk to, co czeka w pamięci, i zwalnia te strony z pamięci podręcznej."""
+        fo.flush()
+        try:
+            os.fdatasync(fo.fileno())
+            os.posix_fadvise(fo.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        except (OSError, AttributeError):
+            pass                                 # np. system plików bez fsync (część FUSE) – trudno
 
     def _remove(self, p: Path):
         if p.is_dir() and not p.is_symlink():
@@ -612,6 +635,14 @@ def _next_in_queue(win):
         d.set_queue_pos(i)
 
 
+def _same_folder(paths, dest):
+    try:
+        d = Path(dest).resolve()
+        return all(Path(p).parent.resolve() == d for p in paths)
+    except OSError:
+        return False
+
+
 def start(win, paths, dest, move=False, ask_overwrite=True, on_done=None, policy=None):
     """Uruchamia kopiowanie/przenoszenie w tle. on_done(liczba, anulowano) po zakończeniu.
     Pliki z archiwum (przeglądanego jak folder) są najpierw wypakowywane – w tym samym oknie."""
@@ -623,6 +654,16 @@ def start(win, paths, dest, move=False, ask_overwrite=True, on_done=None, policy
         return None
     if archive.read_only(win, dest, "Kopiowania do archiwum"):
         return None
+    if not move and paths and _same_folder(paths, dest):  # 1.7: oba panele w tym samym folderze
+        n = len(paths)
+        what = f"„{Path(paths[0]).name}”" if n == 1 else f"{n} elementów"
+        box = QMessageBox(QMessageBox.Question, "Kopiowanie",
+                          f"Oba panele pokazują ten sam folder:\n{dest}\n\nZrobić kopię {what} obok, "
+                          "z dopiskiem „(2)” w nazwie?", QMessageBox.Yes | QMessageBox.No, win)
+        box.setDefaultButton(QMessageBox.No)
+        box.button(QMessageBox.Yes).setText("Tak, zrób kopie (2)")
+        if box.exec() != QMessageBox.Yes:
+            return None
     extract = None
     if any(archive.inside(p) for p in paths):
         infos = [archive.info(p) for p in paths]

@@ -17,3 +17,5 @@ build/
 dist/
 # ikona Pepe tylko u Rava (prawa autorskie Matta Furie) – publiczna wersja dostanie własną ikonę
 ravcommander/assets/peponerd2.*
+# lekcje Pythona Rava (zadania z podpowiedziami) – tylko lokalnie
+zadania/

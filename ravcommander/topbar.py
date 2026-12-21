@@ -300,9 +300,12 @@ class TopBar(DragButtonsFilter, QToolBar):
         pid = obj.property("rc_prog") if isinstance(obj, QToolButton) else None
         if not pid or not self.win.config.get("drop_on_programs"):
             return False
+        t = e.type()
+        if t == e.Type.DragLeave:                # 2.0: QDragLeaveEvent nie ma mimeData() (błąd z dziennika 1.9)
+            obj.setDown(False)
+            return True
         md = e.mimeData()
         files = [u.toLocalFile() for u in md.urls() if u.isLocalFile()] if md.hasUrls() else []
-        t = e.type()
         if t in (e.Type.DragEnter, e.Type.DragMove):
             if files:
                 e.setDropAction(Qt.CopyAction)
@@ -310,9 +313,6 @@ class TopBar(DragButtonsFilter, QToolBar):
                 obj.setDown(True)
             else:
                 e.ignore()
-            return True
-        if t == e.Type.DragLeave:
-            obj.setDown(False)
             return True
         if t == e.Type.Drop:
             obj.setDown(False)
@@ -357,17 +357,37 @@ class TopBar(DragButtonsFilter, QToolBar):
         self._indicator.show()
         self._indicator.raise_()
 
-    def dragEnterEvent(self, e):
+    @staticmethod
+    def _program_files(e):
+        """2.0: programy przeciągnięte na pasek (.desktop albo pliki wykonywalne) → [wpis paska, …]."""
+        from .openwith import favorite_from_file
+        md = e.mimeData()
+        if md.hasFormat(MIME) or not md.hasUrls():
+            return []
+        out = []
+        for u in md.urls():
+            if u.isLocalFile() and (prog := favorite_from_file(u.toLocalFile())):
+                out.append(prog)
+        return out
+
+    def _accepts(self, e):
         if (m := parse_mime(e)) and self.win.can_move_button(m[0], m[2], "top"):
-            e.acceptProposedAction()
+            return True
+        return bool(self._program_files(e))
+
+    def dragEnterEvent(self, e):
+        if self._accepts(e):
+            e.setDropAction(Qt.CopyAction if self._program_files(e) else e.proposedAction())
+            e.accept()
         else:
             e.ignore()
 
     def dragMoveEvent(self, e):
-        if not ((m := parse_mime(e)) and self.win.can_move_button(m[0], m[2], "top")):
+        if not self._accepts(e):
             return e.ignore()
         self._indicator_at(self._insert_index(e.position().toPoint().x()))
-        e.acceptProposedAction()
+        e.setDropAction(Qt.CopyAction if self._program_files(e) else e.proposedAction())
+        e.accept()
 
     def dragLeaveEvent(self, e):
         self._indicator.hide()
@@ -376,7 +396,16 @@ class TopBar(DragButtonsFilter, QToolBar):
         self._indicator.hide()
         m = parse_mime(e)
         if not m:
-            return e.ignore()
+            progs = self._program_files(e)
+            if not progs:
+                return e.ignore()
+            at = self._insert_index(e.position().toPoint().x())
+            e.setDropAction(Qt.CopyAction)
+            e.accept()
+            # po zakończeniu przeciągania (nie przebudowujemy paska w trakcie QDrag.exec())
+            QTimer.singleShot(0, lambda: [self.win.add_program_entry(p, at + i, ask_name=len(progs) == 1)
+                                          for i, p in enumerate(progs)])
+            return
         dst = self._insert_index(e.position().toPoint().x())
         if self.win.queue_button_move(m[0], m[1], m[2], "top", dst):
             e.acceptProposedAction()

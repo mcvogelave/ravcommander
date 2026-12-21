@@ -293,6 +293,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ menu kontekstowe i przeciąganie
     def show_context_menu(self, global_pos):
         m = QMenu(self)
+        pb = getattr(self, "player_bar", None)
+        if pb is not None and pb.proc is not None:                   # 1.8: muzykę zawsze da się zatrzymać
+            m.addAction(self.qactions["stop_music"])
+            m.addSeparator()
         paths = self.active.selected_paths()
         if paths:
             op = m.addAction(QIcon.fromTheme("document-open"), "Otwórz")
@@ -307,9 +311,28 @@ class MainWindow(QMainWindow):
                 from . import emulators
                 if emulators.can_run(files, self.config) and "run_in_emulator" in self.qactions:
                     m.addAction(self.qactions["run_in_emulator"])     # 1.3: C64 / Amiga
+                low = [Path(f).suffix.lower() for f in files]           # 1.9: taśmy i grafika C64
+                if all(e in (".prg", ".p00", ".tap") for e in low):
+                    m.addAction(self.qactions["prg_to_tape"])
+                if len(files) == 1 and low[0] == ".wav":
+                    m.addAction(self.qactions["read_tape"])
                 from . import sectors
                 if sectors.supported(files[0]) and "disk_sectors" in self.qactions:
                     m.addAction(self.qactions["disk_sectors"])        # 1.5: mapa sektorów
+                from . import wallpaper
+                if len(files) == 1 and wallpaper.is_wallpaper_candidate(files[0]):   # 1.8: tapeta, pokaz slajdów
+                    wm = m.addMenu("Ustaw jako tapetę na")
+                    wallpaper.fill_menu(wm, self, lambda f=files[0]: f)
+                    m.addAction(self.qactions["slideshow"])
+                    m.addAction(self.qactions["image_to_c64"])
+                from . import player
+                if any(player.is_music(f) for f in files):             # 1.7: odtwarzacz w tle
+                    m.addAction(self.qactions["play_music"])
+                    m.addAction(self.qactions["queue_music"])
+            dirs = [p for p in paths if os.path.isdir(p)]
+            if len(dirs) == 1 and not files:                           # 1.8: folder z obrazkami
+                m.addAction(self.qactions["slideshow"])
+                m.addAction(self.qactions["wallpaper_slideshow"])
             m.addSeparator()
         for aid in self.config["context_menu"] or actions.DEFAULT_CONTEXT_MENU:
             if aid is None:
@@ -514,7 +537,7 @@ class MainWindow(QMainWindow):
         self.act_dark.setChecked(self.config["theme"] == "dark")
         self.act_dark.toggled.connect(self.toggle_dark)
         for a in (self.act_fav, None, self.act_icons, self.act_compact, self.act_details, self.act_preview,
-                  self.act_flat, None,
+                  self.act_flat, None, q["refresh"], q["equalize_panels"], None,    # 2.0: z Narzędzi
                   self.act_zoom_in, self.act_zoom_out, self.act_zoom_reset, None, self.act_hidden, None,
                   self.act_dark, None, self.act_drives_l, self.act_drives_r,
                   self.act_tabs_l, self.act_tabs_r, self.act_crumbs):
@@ -542,10 +565,20 @@ class MainWindow(QMainWindow):
             if key:
                 a.setShortcut(QKeySequence(key))
         fill(m_go, ["servers", None, "same_dir", "swap_panels", None, "new_tab", "close_tab", "next_tab", "prev_tab"])
+        from . import sessions                                     # 1.7: zestawy zakładek
+        m_sess = m_go.addMenu(QIcon.fromTheme("view-list-tree"), "Sesje")
+        sessions.fill_menu(self, m_sess)
+        m_sess.aboutToShow.connect(lambda: sessions.fill_menu(self, m_sess))
+        sessions.install_shortcuts(self)
 
         m_tools = mb.addMenu("&Narzędzia")
-        fill(m_tools, ["search_files", "find_duplicates", "multi_rename", "convert_images", None, "compare_dirs",
-                       "sync_dirs", "checksum", "hex_editor", "hex_compare", "text_compare", "cheat_finder", "disk_sectors", None, "equalize_panels", "refresh", None])
+        # 2.0: grupy oddzielone separatorami (prośba Rava): ogólne, muzyka w tle, porównania/hex, C64 i dyskietki
+        fill(m_tools, ["search_files", "find_duplicates", "make_listing", "compare_listings", "search_listings",
+                       "multi_rename", "convert_images", "slideshow", "wallpaper_slideshow", None,
+                       "play_music", "pause_music", "stop_music", None,
+                       "compare_dirs", "sync_dirs", "checksum", "hex_editor", "hex_compare", "text_compare", None,
+                       "charset_editor", "cheat_finder", "disk_sectors", "prg_to_tape", "read_tape", "image_to_c64",
+                       None])
         from . import wtyczki
         self.act_plug_reload = QAction(QIcon.fromTheme("view-refresh"), "Przeładuj wtyczki", self)
         self.act_plug_reload.setShortcut("Ctrl+Alt+R")
@@ -558,19 +591,32 @@ class MainWindow(QMainWindow):
         m_tools.addAction(QIcon.fromTheme("bookmark-new"), "Dodaj miejsce…",
                           QKeySequence("Ctrl+D"), self.add_place)
         m_tools.addAction(QIcon.fromTheme("list-add"), "Dodaj ulubiony program…", self.add_program)
-        m_tools.addSeparator()
-        m_tools.addAction(QIcon.fromTheme("document-save"), "Zapamiętaj układ",
-                          QKeySequence("Ctrl+Shift+S"), self.save_layout)
 
         m_set = mb.addMenu("&Ustawienia")
         m_set.addAction(QIcon.fromTheme("configure"), "Opcje…", QKeySequence("Ctrl+P"), self.open_settings)
         m_set.addAction("Otwórz plik konfiguracji", self.open_config)
+        m_set.addAction(QIcon.fromTheme("document-save"), "Zapamiętaj układ",          # 2.0: z Narzędzi
+                        QKeySequence("Ctrl+Shift+S"), self.save_layout)
+        from . import backup                                        # 1.9: kopia ustawień
+        m_set.addSeparator()
+        m_set.addAction(QIcon.fromTheme("document-save-as"), "Zrób kopię ustawień (.zip)…",
+                        lambda: backup.backup_dialog(self))
+        m_set.addAction(QIcon.fromTheme("document-revert"), "Przywróć ustawienia z kopii…",
+                        lambda: backup.restore_dialog(self))
 
         m_help = mb.addMenu("Pomo&c")
         m_help.addAction(QIcon.fromTheme("help-keybord-shortcuts", QIcon.fromTheme("configure-shortcuts")),
                          "Skróty klawiszowe", QKeySequence("F1"), self._show_shortcuts)
         m_help.addAction(QIcon.fromTheme("help-contents"), "Dokumentacja (PDF)", self._open_docs)
         m_help.addSeparator()
+        from . import doctor, errorlog                             # 1.9
+        m_help.addAction(QIcon.fromTheme("system-run"), "Sprawdź program (programy systemowe)…",
+                         lambda: doctor.show(self))
+        m_help.addAction(QIcon.fromTheme("dialog-warning"), "Dziennik błędów…", lambda: errorlog.show_log(self))
+        from . import updates
+        m_help.addAction(QIcon.fromTheme("system-software-update"), "Sprawdź aktualizacje…",
+                         lambda: updates.check(self))
+        QTimer.singleShot(4000, lambda: updates.startup(self))
         m_help.addAction(QIcon(str(ICON)), "O programie Rav Commander", self._about)
 
         # jeden górny pasek: programy + przełączniki widoku (kolejność zmienia się myszą)
@@ -718,14 +764,29 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Uruchom", f"Nie udało się uruchomić {prog['cmd']}:\n{e}")
 
     def add_program(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Wybierz program", "/usr/bin")
-        if not path:
-            return
-        name, ok = QInputDialog.getText(self, "Nazwa na pasku", "Nazwa:", text=Path(path).stem)
-        if ok and name.strip():
-            self.config["programs"].append({"name": name.strip(), "cmd": shlex.quote(path),
-                                            "icon": Path(path).stem})
-            self.build_program_bar()
+        """2.0: lista programów z menu KDE (przycisk „Z pliku…” zostaje jako zapas)."""
+        from .openwith import ProgramPickerDialog
+        dlg = ProgramPickerDialog(self)
+        if dlg.exec() and dlg.result_prog:
+            self.add_program_entry(dlg.result_prog)
+
+    def add_program_entry(self, prog, at=None, ask_name=True):
+        """Dodaje program do paska; at = indeks w kolejności górnego paska (przeciąganie pliku na pasek)."""
+        if ask_name:
+            name, ok = QInputDialog.getText(self, "Nazwa na pasku", "Nazwa:", text=prog["name"])
+            if not ok or not name.strip():
+                return
+            prog = dict(prog, name=name.strip())
+        self.config["programs"].append(prog)
+        ensure_program_ids(self.config["programs"])
+        order = list(self.top_bar.order)
+        key = f"prog:{prog['id']}"
+        if at is None:
+            at = order.index("add") if "add" in order else len(order)
+        order.insert(max(0, min(at, len(order))), key)
+        self.top_bar.rebuild(order)
+        self.config["top_bar"] = list(self.top_bar.order)
+        self.config.save()
 
     def set_drive_names(self, mode):
         """Jak podpisywać dyski: nazwa / ścieżka / urządzenie / UUID – wszędzie tak samo."""
@@ -933,5 +994,11 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Zapamiętano układ w {CONFIG_FILE}", 4000)
 
     def closeEvent(self, e):
-        self.save_layout(show=False)
+        if not getattr(self, "_no_save", False):      # 1.9: po przywróceniu kopii ustawień nic nie zapisujemy
+            self.save_layout(show=False)
+        from . import recovery
+        recovery.stop(self)
+        pb = getattr(self, "player_bar", None)        # 1.7: muzyka w tle nie gra po zamknięciu okna
+        if pb is not None:
+            pb.shutdown()
         super().closeEvent(e)

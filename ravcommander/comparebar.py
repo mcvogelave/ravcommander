@@ -15,6 +15,7 @@ Rodzaje (`kind`):
 
 Kopiowanie używa zwykłego okna kopiowania z zasadą „zastąp tylko starsze”, więc niczego nowszego
 nie nadpisze. Pliki „diff” (ta sama data) nie są kopiowane – trzeba zdecydować ręcznie.
+Od 1.6 dwuklik na różniącym się pliku otwiera porównanie tekstowe (albo hex dla plików binarnych).
 """
 import os
 import threading
@@ -338,6 +339,31 @@ class CompareBar(QFrame):
             return
         if (self.win.left.path, self.win.right.path) != self.paths:
             self.finish()
+
+    def open_pair(self, panel, path):
+        """1.6: dwuklik na różniącym się pliku otwiera porównanie z plikiem o tej samej nazwie po drugiej stronie:
+        tekstowe (textdiff), a dla plików binarnych – w hex. Zwraca True, gdy porównanie otwarto."""
+        if not self.isVisible() or self._busy:
+            return False
+        side = 0 if panel is self.win.left else 1
+        root, other_root = self.paths[side], self.paths[1 - side]
+        if not root or os.path.dirname(os.path.abspath(path)) != os.path.abspath(root):
+            return False
+        name = os.path.basename(path)
+        if self.kinds[side].get(name) not in ("newer", "older", "diff"):
+            return False
+        other = os.path.join(other_root, name)
+        if not os.path.isfile(path) or not os.path.isfile(other):
+            return False
+        left, right = (path, other) if side == 0 else (other, path)
+        from .textdiff import looks_binary
+        if looks_binary(left) or looks_binary(right):
+            from .hexview import open_compare
+            open_compare(self.win, left, right)
+        else:
+            from .textdiff import open_text_compare
+            open_text_compare(self.win, left, right)
+        return True
 
     def finish(self):
         self._cancel = True

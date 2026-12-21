@@ -1,8 +1,120 @@
 # Rav Commander
 
-Wersja 1.5 · 2 grudnia 2026 · kierownik projektu: Rav · kodowanie: Klaudiusz
+Wersja 2.0 · 21 grudnia 2026 · kierownik projektu: Rav · kodowanie: Klaudiusz
 
 Dwuokienkowy menedżer plików w stylu klasycznych commanderów (Python + PySide6/Qt).
+
+## Co nowego w 2.0 (21 grudnia 2026)
+
+Wersja tylko z poprawkami – po długich testach 1.9, bez nowych funkcji.
+
+- **Upuszczanie plików spoza programu na górny pasek** (np. z Dolphina) nie sypie już błędami
+  („QDragLeaveEvent has no attribute mimeData” w dzienniku błędów).
+- **Nowy katalog (F7) i Utwórz nowy** od razu stają na swoim miejscu wg sortowania, a nie na dole listy.
+  Kto woli po staremu (nowy element na dole, łatwo go znaleźć), wyłącza to w Opcjach → Operacje na plikach.
+- **Kopiowanie dużych plików**: pasek pokazuje prawdziwy postęp zapisu na dysk. Wcześniej Linux zbierał dane
+  w pamięci, pasek dochodził do 100%, a dysk (zwłaszcza pendrive) zapisywał jeszcze przez minuty.
+  Na końcu dużego pliku okno pokazuje chwilę „zapisuję na dysk…”.
+- **Anulowanie pakowania** usuwa wszystko, co ta operacja zaczęła: niedokończone archiwum, części
+  (`.001`, `.z01` …), pliki tymczasowe `zi…` programu zip i archiwa skończone wcześniej w tej samej operacji.
+  Działa też dla nazw z nawiasami `[ ]`.
+- **Kółko myszy w widokach Ikony i Zwarty** przewija wolniej: jeden ząbek = jeden rząd ikon (Ikony)
+  albo jedna kolumna (Zwarty), zamiast trzech.
+- **Powrót z podfolderu** (W górę, Backspace) ustawia listę tak, jak była: zaznaczony folder zostaje
+  w tym samym miejscu ekranu, zamiast lądować na samym dole.
+- **Dodaj ulubiony program** pokazuje listę programów z menu KDE (z wyszukiwaniem) zamiast drzewka folderów.
+  Przycisk „Z pliku…” zostaje. Program (plik wykonywalny albo `.desktop`) można też przeciągnąć z panelu na górny pasek.
+- **Porządki w menu**: Odśwież (Ctrl+R) i Wyrównaj panele są w menu **Widok**, Zapamiętaj układ w menu
+  **Ustawienia**, a w **Narzędziach** grupy są oddzielone kreskami: ogólne, muzyka w tle, porównania i hex,
+  narzędzia C64 i dyskietek (edytor znaków, szukacz wartości, sektory, taśmy, obrazek na C64).
+
+## Co nowego w 1.9 (7 grudnia 2026)
+
+Ostatnia wersja z nowymi funkcjami – następna (2.0) będzie już tylko z poprawkami.
+
+Poprawka po testach 1.8:
+
+- **Tapeta jest kopiowana**, a nie przenoszona – oryginał zostaje na swoim miejscu. Jeśli ten sam plik już jest
+  w katalogu tapet, program go nie dubluje.
+
+Nowe:
+
+- **Na taśmę C64 (PRG → WAV)** (**Ctrl+Alt+W**, PPM na plikach .prg/.tap): dźwięk do nagrania na kasetę i wczytania
+  na prawdziwym C64 zwykłym `LOAD`. Kilka programów po kolei na jednej taśmie, zapis też do .tap.
+- **Odczytaj taśmę C64 (WAV → TAP/PRG)** (PPM na pliku .wav): nagranie z magnetofonu zamienione na .tap i pliki .prg.
+- **Taśmy .tap i .t64 jak foldery** – wchodzisz do środka i kopiujesz programy jak z dyskietki.
+- **Obrazek na C64** (**Ctrl+Alt+K**, PPM na obrazku): PNG/JPG → Koala, Art Studio albo program .prg, który po
+  `LOAD` i `RUN` sam pokazuje obrazek.
+- **Pomoc → Sprawdź program**: które programy systemowe są, których brakuje, i gotowe polecenie instalacji.
+- **Dziennik błędów**: okno „Coś poszło nie tak” z przyciskiem **Kopiuj szczegóły**, Pomoc → Dziennik błędów.
+- **Ustawienia → Zrób kopię ustawień / Przywróć ustawienia z kopii** (.zip).
+- **Przywracanie po awarii**: gdy program się wysypie, przy następnym starcie proponuje ostatnie zakładki.
+
+Szczegóły w rozdziałach „Taśmy C64”, „Obrazek na C64” i „Bezpieczeństwo pracy” na końcu dokumentu.
+
+## Co nowego w 1.8 (7 grudnia 2026)
+
+Poprawki po testach Rava:
+
+- **PDF jak DjVu**: tryb **Ciągły** (strony jedna pod drugą) i **Strona** (cała strona w oknie, ruch kółka = następna
+  strona), przyciski ◀ ▶, „strona 3 z 120”. Program pamięta wybór. Strony są ostre także po powiększeniu (Ctrl+kółko).
+- **Muzykę w tle zawsze da się zatrzymać**: przycisk ⏹ na pasku, **Narzędzia → Zatrzymaj muzykę** albo **Ctrl+Alt+End**
+  (zatrzymuje też muzykę z podglądu F3), a gdy coś gra – „Zatrzymaj muzykę” na samej górze menu pod PPM.
+
+Nowe:
+
+- **Ustaw jako tapetę na** (PPM na obrazku, PPM w podglądzie obrazka, w pokazie slajdów): Ekran 1, Ekran 2, …,
+  Wszystkie ekrany, a dla każdego tryb – przycięta, dopasowana, rozciągnięta, wyśrodkowana, kafelki – i **Retro:
+  ostre piksele**. Szczegóły w rozdziale „Tapety i pokaz slajdów”.
+- **Pokaz slajdów** (Ctrl+Alt+I, przycisk w podglądzie obrazka, PPM na obrazku albo folderze).
+- **Pokaz tapet z folderu** – tapeta KDE zmienia się co X minut (PPM na folderze).
+- **Moduły MOD pod F3**: karty **Sample** (nazwy z pozdrowieniami, długość, głośność, pętla; odsłuch i zapis do WAV)
+  i **Patterny** (nuty, sample i efekty każdego wiersza).
+- **Edytor znaków C64** (Ctrl+Alt+C): cały font 256 znaków, .bin/.prg/.png.
+- **Pomoc → Sprawdź aktualizacje**: porównanie z wersją na GitHubie.
+
+## Co nowego w 1.7 (5 grudnia 2026)
+
+- **Porównanie spisów** (**Ctrl+Alt+L**): co przybyło, co zniknęło i co się zmieniło między dwoma spisami tego samego
+  folderu. **Szukaj w spisach** (**Ctrl+Alt+F**): jedna nazwa we wszystkich spisach naraz („na którym dysku mam tę grę?”).
+  Dwuklik w wyniku otwiera spis w panelu dokładnie w tym miejscu.
+- **Odtwarzacz muzyki w tle** (**Ctrl+Alt+P**, PPM → Odtwarzaj w tle): moduły MOD/XM/S3M/IT, SID-y z C64 i zwykłe MP3/OGG/FLAC.
+  Pasek z przyciskami i playlistą pojawia się nad przyciskami funkcji, muzyka gra dalej, gdy przeglądasz pliki.
+- **Edytor sprite'ów i znaków C64** w karcie Grafika C64 edytora hex: rysowanie myszką, narzędzia (wyczyść, odbij,
+  negatyw, przesuń), zmiana kolorów, zapis do .png albo .bin, wczytanie .bin.
+- **Porównanie dwóch zrzutów emulatora w hex** (Ctrl+Shift+F3 na dwóch snapshotach VICE .vsf albo UAE .uss):
+  porównuje samą pamięć komputera i pokazuje adresy C64/Amigi (`$0810`) z opisem miejsca (ekran, SID, program…).
+- **Konwersja grafik retro hurtem**: obrazki IFF/ILBM z Amigi i Koala Painter z C64 w oknie Konwertuj grafiki
+  (Ctrl+Shift+G), np. do PNG. Przy powiększaniu piksele zostają ostre.
+- **Sesje** (Przejdź → Sesje): zapisane zestawy zakładek obu paneli. **Ctrl+Alt+S** zapisuje bieżący układ,
+  **Ctrl+Alt+1…9** przełącza jednym skrótem.
+- **Zadanie 2 do nauki Pythona**: czytnik tabeli rekordów z dyskietki C64 (kody ekranowe i liczby BCD),
+  w folderze `zadania/` i jako szkielet wtyczki.
+- Poprawki: **Ctrl+F** otwiera szukanie plików. Po zmianie nazwy plik od razu staje na swoim miejscu na liście.
+  **Delete w Koszu** usuwa na zawsze (z pytaniem), zamiast wrzucać plik do kosza drugi raz. Gdy kosz nie działa
+  (np. dysk z Windows albo pendrive), program wyjaśnia dlaczego i pyta, czy usunąć na zawsze. **F5, gdy oba panele
+  pokazują ten sam folder**, pyta, zanim zrobi kopie z dopiskiem „(2)”.
+
+## Co nowego w 1.6 (3 grudnia 2026)
+
+- **Podgląd DjVu z płynnym przewijaniem**: tryb **Ciągły** (strony jedna pod drugą jak w PDF-ie, następna wjeżdża
+  od dołu) i tryb **Strona** (cała strona w oknie, każdy ruch kółka = następna strona). Przełączniki są na dole
+  podglądu, program pamięta wybór.
+- **Spis folderu albo serwera** (**Ctrl+Shift+L**, Narzędzia → Zrób spis folderu…): raz skanujesz np. udział
+  na drugim komputerze i masz plik spisu, który otwiera się w panelu jak folder, także gdy tamten komputer
+  jest wyłączony. Do tego drzewko .txt. Rozdział „Spis folderu”.
+- **Muzyka MOD/SID do MP3**: nowa przykładowa wtyczka (Narzędzia → Wtyczki → „Przykład: muzyka MOD/SID do MP3”).
+  Zaznaczone moduły i pliki SID trafiają jako MP3 do folderu w drugim panelu, z tytułem i autorem w opisie.
+- **Porównanie katalogów**: dwuklik na różniącym się pliku otwiera porównanie z plikiem po drugiej stronie,
+  tekstowe albo w hex dla plików binarnych.
+- **Sektory dyskietki**: przy blokach Amigi widać, czy suma kontrolna jest dobra, a przycisk **Popraw sumy kontrolne**
+  przelicza je po ręcznej edycji. Mapa sama się odświeża po zapisie.
+- **Grafika C64 w edytorze hex**: karta pokazuje bajty od kursora jako sprite'y (24×21) albo znaki (8×8), w hires lub
+  multicolor. Klik w obrazek przenosi do jego bajtów, więc można tak szukać grafiki w grach.
+- **Disassembler do pliku**: **Zapisz .asm…** zapisuje cały program z etykietami. Wersja 6502 jest dla 64tass i kompiluje
+  się z powrotem do identycznego pliku, a wersja 68000 dla vasm służy do czytania.
+- **Szukacz wartości na zrzutach emulatora**: zamiast zapisów gry możesz podać snapshoty z VICE (.vsf) albo
+  WinUAE/Amiberry (.uss). Wyniki są wtedy adresami w pamięci C64/Amigi, gotowymi do wpisania w monitorze emulatora.
 
 ## Co nowego w 1.5 (2 grudnia 2026)
 
@@ -66,7 +178,7 @@ Etap 1:
 - **Płaska lista (Ctrl+B)**: wszystkie pliki z folderu i podfolderów w jednej liście, bez folderów.
 - **Podgląd w drugim panelu jednym kliknięciem**: Meta+klik (albo Ctrl+Alt+klik) na pliku.
 - **Powiększanie w podglądzie**: na obrazkach samo kółko powiększa, a lewy albo środkowy przycisk przesuwa;
-  w PDF-ach i DjVu Ctrl+kółko i środkowy przycisk. Podwójne kliknięcie wraca do dopasowania. DjVu przewija kółkiem na następną stronę jak PDF.
+  w PDF-ach i DjVu Ctrl+kółko i środkowy przycisk. Podwójne kliknięcie wraca do dopasowania. DjVu przewija kółkiem na następną stronę jak PDF (od 1.6 płynnie, tryb Ciągły).
 - **Autoodtwarzanie** muzyki i filmów: przycisk **Auto** obok Odtwórz, osobno dla dźwięku i filmów.
 - **Kłódka szerokości lewego panelu** (na dole panelu ulubionych).
 
@@ -159,11 +271,16 @@ Po przeniesieniu folderu uruchom `zainstaluj.sh` jeszcze raz. Menu odświeża si
 | Ctrl+Shift+B | sektory dyskietki .d64/.d71/.d81/.adf (1.5) |
 | Shift+F2 | porównaj katalogi: kolory w panelach i pasek synchronizacji; drugi raz kończy (1.4) |
 | Ctrl+Shift+D | szukaj duplikatów (1.4) |
+| Ctrl+Shift+L | zrób spis folderu albo serwera (1.6) |
+| Ctrl+Alt+L / Ctrl+Alt+F | porównaj spisy / szukaj we wszystkich spisach (1.7) |
+| Ctrl+F lub Alt+F7 | szukaj plików (Ctrl+F od 1.7) |
+| Ctrl+Alt+P / Ctrl+Alt+A / Ctrl+Alt+Spacja | odtwarzaj w tle / dodaj do playlisty / pauza (1.7) |
+| Ctrl+Alt+S / Ctrl+Alt+1…9 | zapisz sesję / przełącz na sesję 1–9 (1.7) |
 | Ctrl+Shift+N | serwery SFTP/FTP (1.4) |
 | Ctrl+Alt+R | przeładuj wtyczki (1.4) |
 | F5 / F6 | kopiuj / przenieś do drugiego panelu |
 | F7 | nowy folder |
-| F8 lub Delete / Shift+Delete | usuń do kosza / na zawsze (z potwierdzeniem) |
+| F8 lub Delete / Shift+Delete | usuń do kosza / na zawsze (z potwierdzeniem); w Koszu Delete usuwa na zawsze (1.7) |
 | Shift+F6 / F2 | zmień nazwę (okno / w liście); też kliknięcie nazwy zaznaczonego pliku |
 | Spacja | zaznacz i policz rozmiar folderu |
 | Alt+Shift+Enter | oblicz rozmiar zaznaczonych folderów (bez zaznaczenia: bieżącego) |
@@ -203,10 +320,17 @@ i zmienia się razem z nim: strzałkami w panelu przeglądasz kolejne pliki, a k
 - **Foldery** pokazują liczbę plików i folderów oraz listę nazw.
 - **Pozostałe pliki** (1.4) – bez miniatury i znanego formatu – pokazują się **szesnastkowo** (hex). Przycisk **Hex**
   na dole włącza widok hex dla każdego pliku, **Edytuj hex** otwiera edytor (rozdział „Edytor hex”).
-- **PDF-y** pokazują wszystkie strony (przewijanie kółkiem). Potrzebny jest QtPdf (pakiet `qt6-webengine`);
-  bez niego widać pierwszą stronę zrobioną przez `pdftoppm` (pakiet `poppler`).
-- **DjVu** (.djvu): strona dopasowana do szerokości, przewijanie kółkiem, pod spodem „strona 2 z 340” i przyciski
-  ◀ ▶. Strony renderuje `ddjvu` z pakietu `djvulibre` (tego samego używa Okular, więc zwykle już jest).
+- **PDF-y** (od 1.8) mają te same dwa tryby co DjVu (opis niżej): **Ciągły** i **Strona**, przyciski ◀ ▶ i numer strony.
+  Strony rysuje QtPdf (pakiet `pyside6`/`qt6-webengine`), a bez niego `pdftoppm` (pakiet `poppler`).
+- **DjVu** (.djvu): pod spodem „strona 2 z 340”, przyciski ◀ ▶ i dwa tryby oglądania (1.6, program pamięta wybór):
+  - **Ciągły** (domyślny): strony jedna pod drugą jak w PDF-ie, dopasowane do szerokości. Kółko przewija płynnie,
+    następna strona wjeżdża od dołu pod poprzednią – nic nie mruga ani nie przeskakuje.
+  - **Strona**: cała strona mieści się w oknie, a każdy ruch kółka przełącza na następną albo poprzednią stronę.
+    Po powiększeniu (Ctrl+kółko) kółko przewija stronę, a na jej końcu przechodzi na kolejną.
+
+  ![DjVu w trybie ciągłym](zrzut-djvu.png)
+
+  Strony renderuje `ddjvu` z pakietu `djvulibre` (tego samego używa Okular, więc zwykle już jest).
   **Otwórz** uruchamia domyślny program, czyli zwykle Okular.
 - **Filmy i dźwięk**: najpierw miniatura z pamięci KDE, a pod nią **Odtwórz/Pauza**, suwak, czas i wyciszenie
   (QtMultimedia, pakiet `qt6-multimedia`). Odtwarzanie zatrzymuje się przy zmianie pliku.
@@ -238,6 +362,15 @@ i zmienia się razem z nim: strzałkami w panelu przeglądasz kolejne pliki, a k
 - **Inne pliki** pokazują miniaturę z pamięci miniatur KDE, jeśli Dolphin już ją zrobił, oraz rodzaj i rozmiar.
 - Przyciski **Otwórz** (domyślny program), **Właściwości** i **Zamknij**. F3 albo Esc zamyka okno.
   Okno pamięta swoje położenie i rozmiar.
+
+- **Moduły MOD** (ProTracker, SoundTracker, `mod.nazwa`, od 1.8): karta **Informacje** (tytuł, kanały, długość utworu,
+  kolejność patternów, nazwy sampli – muzycy pisali tam pozdrowienia), karta **Sample** (długość, głośność, finetune,
+  pętla; **Odsłuchaj** albo dwuklik, **Zapisz jako WAV…**, **Wszystkie do WAV…** – WAV 8 bit, 8287 Hz, czyli tak,
+  jak Amiga gra nutę C-2) i karta **Patterny** (wybór pozycji w utworze albo numeru patternu; w każdej komórce nuta,
+  numer sampla i efekt, np. `C-2 01 C20`).
+
+  ![Sample modułu MOD](zrzut-mod.png)
+- **Obrazki** (od 1.8): przycisk **Pokaz slajdów** na dole, a PPM na obrazku: **Ustaw jako tapetę na** i Pokaz slajdów.
 
 ### Widok „Podgląd” w panelu
 
@@ -297,11 +430,13 @@ Okno właściwości (to samo co w Dolphinie, a bez KDE proste okno z rozmiarem, 
 F5/F6, przeciąganie i Ctrl+V otwierają okno postępu. Kopiowanie idzie w tle, więc możesz dalej pracować.
 Okno pokazuje bieżący plik, postęp całości, liczbę plików, prędkość (MB/s) i pozostały czas.
 **Pauza** wstrzymuje, **Anuluj** przerywa i usuwa niedokończony plik. Krótkie operacje kończą się, zanim okno się pokaże.
+Od 2.0 pliki od 16 MB są zapisywane na dysk porcjami po 32 MB, więc pasek pokazuje prawdziwy postęp, a nie tylko
+zapis do pamięci (przy pendrive'ach okno nie stoi już minutami na 100%).
 
 Gdy plik o tej nazwie już istnieje, okno pyta (rozmiar i data obu plików, który jest nowszy):
 **Zastąp**, **Pomiń**, **Zmień nazwę** (propozycja „nazwa (2).ext”, do poprawienia), **Zastąp, jeśli starszy** albo **Anuluj**.
 Od 1.3 są też przyciski **Zastąp wszystkie**, **Pomiń wszystkie** i **Zmień nazwy wszystkich**, a w oknie kopiowania
-lista „Gdy plik istnieje” ustawia to z góry (pytaj / zastąp / pomiń / zmień nazwę / zastąp starsze). Kopia w tym samym folderze dostaje od razu nazwę „plik (2)”.
+lista „Gdy plik istnieje” ustawia to z góry (pytaj / zastąp / pomiń / zmień nazwę / zastąp starsze). Kopia w tym samym folderze (oba panele pokazują ten sam folder) dostaje nazwę „plik (2)” – od 1.7 program najpierw o to pyta.
 Przenoszenie na tym samym dysku jest natychmiastowe (zmiana nazwy). Bez „Ostrzegaj przed nadpisaniem” w Opcjach pliki są zastępowane bez pytania.
 
 ![Okno kopiowania](zrzut-kopiowanie.png)
@@ -313,6 +448,8 @@ Przenoszenie na tym samym dysku jest natychmiastowe (zmiana nazwy). Bez „Ostrz
 PPM → **Utwórz nowy** (też menu Plik): Katalog, Plik tekstowy, Pusty plik, Dokument Markdown, Strona HTML,
 Skrypt fish, Skrypt bash, Skrypt Python (skrypty od razu wykonywalne), Plik JSON, Skrót do programu (.desktop).
 Jeśli masz folder **Szablony** (`~/Szablony`), jego pliki pojawią się w podmenu **Z szablonu**.
+Nowy element od razu staje na swoim miejscu wg sortowania (2.0; Opcje → Operacje na plikach pozwala to wyłączyć –
+wtedy zostaje na dole listy).
 
 ## Rozmiar folderów i informacja pod kursorem
 
@@ -485,8 +622,12 @@ Zaznacz obraz **.d64 / .d71 / .d81 / .adf** i naciśnij **Ctrl+Shift+B** (albo P
 - Po prawej bajty wybranego sektora (podświetlone w hex) i opis: ścieżka/sektor albo numer bloku, właściciel, łącznik do
   następnego sektora. **◀ ▶** (Alt+←/→) – poprzedni / następny sektor, **Łańcuch ▶** (Alt+L) – idź za łącznikiem pliku
   (C64: bajty 0–1 sektora, Amiga OFS: następny blok danych), **Idź do…** (Ctrl+G) – `18/1` albo numer bloku, np. `880`.
-- **Edycja** nadpisuje bajty w obrazie, **Zapisz** (Ctrl+S) zapisuje z kopią `.bak`. To edycja „na surowo” – sumy
-  kontrolne bloków Amigi trzeba poprawić samemu.
+- **Edycja** nadpisuje bajty w obrazie, **Zapisz** (Ctrl+S) zapisuje z kopią `.bak`. Po zapisie mapa i lista plików
+  odświeżają się same (1.6).
+- **Sumy kontrolne Amigi** (1.6): w opisie bloku jest „suma kontrolna OK” albo na czerwono „ZŁA (jest …, powinno być …)”.
+  Dotyczy to bootblocka dyskietki startowej, bloku głównego, katalogów, nagłówków plików, list bloków, mapy bitowej
+  i bloków danych OFS. **Popraw sumy kontrolne** przelicza wszystkie złe sumy, a potem trzeba je zapisać przez Ctrl+S.
+  Bootblock bez kodu startowego jest pomijany, bo poprawienie jego sumy kazałoby Amidze uruchomić same zera.
 
 ### Uruchom w emulatorze (1.3)
 
@@ -533,6 +674,9 @@ Krawędź między kolumnami (Nazwa, Rozmiar, Typ, Zmodyfikowany) przesuwa się r
   (przytrzymaj, żeby przewijać), a nad paskiem działa kółko myszy. Pasek ścieżki się nie przewija.
 - **Separator**: kliknij prawym przyciskiem myszy w miejscu, gdzie ma się pojawić, i wybierz „Dodaj separator w tym miejscu”. Separator usuniesz tak samo, wybierając „Usuń ten separator”.
 - W tym samym menu dodasz lub usuniesz ulubiony program albo przywrócisz domyślny układ paska.
+- **Dodaj ulubiony program** (przycisk „Dodaj” albo menu, 2.0): lista programów z menu KDE z polem szukania.
+  Programy z terminala (np. htop) dostają `konsole -e`. Przycisk **Z pliku…** wybiera dowolny plik z dysku.
+  Możesz też przeciągnąć z panelu plik wykonywalny albo skrót `.desktop` w wybrane miejsce górnego paska.
 - Układ zapisuje się od razu.
 - **Upuszczanie plików na program**: po włączeniu w Opcjach (Wygląd i terminal → „Upuszczenie plików na ulubiony
   program…”) przeciągnij pliki z panelu albo z Dolphina na przycisk programu, a program otworzy je od razu.
@@ -662,6 +806,16 @@ Każdy panel ma pasek zakładek, który leży między polem ścieżki a nagłów
 - Przyciski **Zakładki L** i **Zakładki P** na górnym pasku (oraz Ctrl+Shift+3 i Ctrl+Shift+4) chowają i pokazują pasek zakładek osobno w każdym panelu.
 - W Opcjach, w zakładce „Zakładki”, włączasz pasek dla każdego panelu i wybierasz, czy nowa zakładka otwiera się w bieżącym folderze, czy w katalogu domowym.
 
+### Sesje (1.7)
+
+Sesja to zapisany zestaw zakładek obu paneli, np. „Amiga” (dyski .hdf, WHDLoad, folder Amiberry) albo „Projekty”.
+
+- **Przejdź → Sesje → Zapisz bieżący układ jako sesję…** (**Ctrl+Alt+S**): podajesz nazwę. Ta sama nazwa nadpisuje sesję.
+- Kliknięcie sesji w menu (albo **Ctrl+Alt+1 … 9** dla pierwszych dziewięciu) przełącza oba panele na jej zakładki
+  i widoki. Gdy zakładek jest więcej niż jedna, pasek zakładek sam się pokazuje.
+- **Zarządzaj sesjami…**: przełącz, nadpisz bieżącym układem, zmień nazwę, przesuń wyżej/niżej (to zmienia numer
+  skrótu), usuń.
+
 ## Filtrowanie
 
 Pod każdą listą plików, nad paskiem informacji, jest pasek filtrowania. **Ctrl+I** przenosi do niego kursor.
@@ -676,7 +830,8 @@ Pod każdą listą plików, nad paskiem informacji, jest pasek filtrowania. **Ct
 ## Opcje (Ustawienia → Opcje…, Ctrl+P)
 
 - **Operacje na plikach**: ostrzeżenie przed nadpisaniem istniejącego pliku oraz potwierdzanie
-  kopiowania i przenoszenia. Każdą z tych opcji można osobno włączyć lub wyłączyć.
+  kopiowania i przenoszenia. Każdą z tych opcji można osobno włączyć lub wyłączyć. Od 2.0 także
+  „Nowy katalog/plik od razu ustawiaj na miejscu wg sortowania” (domyślnie włączone).
 - **Menu kontekstowe**: zaznaczasz, które funkcje mają się pokazywać, zmieniasz kolejność
   i dodajesz separatory. Przycisk „Domyślne” przywraca początkowy układ.
 - **Wygląd i terminal**: wbudowany ciemny motyw, polecenie terminala oraz pasek „Komunikaty systemowe” pod przyciskami, który można włączyć lub wyłączyć. Komunikaty znikają same po kilku sekundach.
@@ -703,16 +858,17 @@ Pod każdą listą plików, nad paskiem informacji, jest pasek filtrowania. **Ct
   Zmień nazwę, Usuń, Usuń na zawsze, Terminal tutaj, Zakończ.
 - **Edycja**: schowek, Zaznacz/Odznacz wszystko, **Odwróć zaznaczenie** (Num *), **Zaznacz grupę** (Num +, np. `*.jpg *.png`),
   **Odznacz grupę** (Num −), **Zaznacz to samo rozszerzenie** (Alt+Num +), **Kopiuj ścieżkę** (Ctrl+Shift+C), Kopiuj nazwy plików, Filtrowanie.
-- **Widok**: tryby widoku, powiększenie, ukryte pliki, motyw, paski.
+- **Widok**: tryby widoku, **Odśwież** (Ctrl+R), **Wyrównaj panele 50/50** (od 2.0 tutaj), powiększenie, ukryte pliki, motyw, paski.
 - **Przejdź**: Wstecz/Dalej/W górę (Alt+strzałki), Katalog domowy (Alt+Home), Katalog główny, Kosz, Sieć,
-  **Przejdź do…** (Ctrl+L, kursor w pasku ścieżki), Ten sam folder, Zamień panele, zakładki.
-- **Narzędzia**:
-  - **Szukaj plików** (Alt+F7): nazwa (kilka wzorców), tekst w środku pliku, podfoldery, ukryte; dwuklik pokazuje plik w panelu;
+  **Przejdź do…** (Ctrl+L, kursor w pasku ścieżki), Ten sam folder, Zamień panele, zakładki, **Sesje** (1.7).
+- **Narzędzia** (od 2.0 w grupach oddzielonych kreskami: ogólne, muzyka w tle, porównania i hex, C64 i dyskietki):
+  - **Szukaj plików** (Alt+F7 albo Ctrl+F): nazwa (kilka wzorców), tekst w środku pliku, podfoldery, ukryte; dwuklik pokazuje plik w panelu;
   - **Porównaj katalogi** (Shift+F2): zaznacza w obu panelach pliki, których brakuje po drugiej stronie, są nowsze albo mają inny rozmiar;
   - **Masowa zmiana nazw** (Ctrl+M): maska nazwy i rozszerzenia z polami `[N]` nazwa, `[N1-3]` znaki 1–3,
     `[C]` licznik (start, krok, liczba cyfr), `[D]` data, `[T]` godzina, `[P]` folder; Szukaj/Zamień (też wyrażenia regularne),
     wielkość liter. Podgląd na żywo, konflikty na czerwono, przycisk **Cofnij**;
   - **Konwertuj grafiki** (Ctrl+Shift+G): JPG, PNG, WEBP, BMP, TIFF, ICO (oraz AVIF/HEIC, jeśli KDE ma wtyczki),
+    od 1.7 także z obrazków **IFF/ILBM** (Amiga, też HAM/EHB) i **Koala Painter** (C64, `.koa`/`.kla` albo `?pic …`),
     jakość/kompresja, zmiana rozdzielczości (procent, zmieść w ramce, dokładnie; gotowe rozmiary 4K/Full HD/HD/…),
     obrót wg EXIF, białe tło zamiast przezroczystości, zapis obok, w drugim panelu albo w podfolderze, dopisek do nazwy;
   - **Synchronizuj katalogi** (Ctrl+Shift+Y): lewy i prawy panel, w obie strony (nowsze wygrywają), lewy → prawy,
@@ -720,8 +876,15 @@ Pod każdą listą plików, nad paskiem informacji, jest pasek filtrowania. **Ct
   - **Suma kontrolna**: SHA-256 zaznaczonych plików i sprawdzenie wklejonej sumy (np. pobranego ISO);
   - **Edytor hex**, **Porównaj pliki (hex)**, **Porównaj pliki tekstowe** (Ctrl+Shift+K), **Szukacz wartości**
     (Ctrl+Shift+W), **Sektory dyskietki** (Ctrl+Shift+B) – opisane w osobnych rozdziałach;
-  - Wyrównaj panele, Odśwież, Dodaj miejsce, Dodaj program, Zapamiętaj układ.
-- **Pomoc**: **Skróty klawiszowe** (F1, z wyszukiwaniem), Dokumentacja (ten PDF), O programie.
+  - **Zrób spis folderu**, **Porównaj spisy**, **Szukaj w spisach**, **Odtwarzaj w tle** (1.6–1.7);
+  - **Pokaz slajdów** (Ctrl+Alt+I), **Pokaz tapet z folderu**, **Zatrzymaj muzykę** (Ctrl+Alt+End), **Edytor znaków C64**
+    (Ctrl+Alt+C) – 1.8;
+  - **Na taśmę C64** (Ctrl+Alt+W), **Odczytaj taśmę C64**, **Obrazek na C64** (Ctrl+Alt+K) – 1.9;
+  - Wtyczki, Dodaj miejsce, Dodaj ulubiony program.
+- **Ustawienia**: Opcje (Ctrl+P), Otwórz plik konfiguracji, **Zapamiętaj układ** (Ctrl+Shift+S, od 2.0 tutaj), **Zrób kopię ustawień**, **Przywróć ustawienia z kopii** (1.9).
+- **Pomoc**: **Skróty klawiszowe** (F1, z wyszukiwaniem), Dokumentacja (ten PDF), **Sprawdź program** i **Dziennik
+  błędów** (1.9), **Sprawdź aktualizacje** (1.8 – porównuje z wersją na GitHubie; można włączyć sprawdzanie raz
+  dziennie przy starcie), O programie.
 
 ![Masowa zmiana nazw](zrzut-zmiana-nazw.png)
 
@@ -822,6 +985,14 @@ Przykład – życia w grze: zapisz stan gry, strać jedno życie, zapisz drugi 
 gdzie wartość zmalała o 1 (np. `03 (3)` → `02 (2)`), wpisz tam więcej (np. `09`), zapisz i wczytaj stan w grze.
 Pewniej jest zrobić trzeci zapis po stracie kolejnego życia – właściwy bajt zmniejszy się znowu.
 
+### Porównanie zrzutów emulatora (1.7)
+
+Gdy oba porównywane pliki to **zrzuty stanu emulatora** – VICE (`.vsf`) albo WinUAE/FS-UAE/Amiberry (`.uss`) – okno
+porównuje **samą pamięć komputera** (64 KB C64 albo Chip RAM Amigi) zamiast całych plików. Adresy są wtedy takie jak
+w monitorze emulatora (`$0810`, `$01A2C4`), a lista różnic i pasek na dole mówią, co to za miejsce
+(strona zerowa, ekran, wskaźniki sprite'ów, SID, program BASIC…). **Ctrl+G** z `$adres` skacze do adresu w pamięci.
+Zrzuty są tylko do odczytu (wartość zmienisz w monitorze emulatora). Przycisk **Szukacz wartości** dostaje oryginalne zrzuty.
+
 ### Zakładki w edytorze hex (1.5)
 
 ![Zakładki w edytorze hex](zrzut-hex-zakladki.png)
@@ -849,6 +1020,39 @@ Karta **Disassembler** w edytorze hex, a w podglądzie F3 przycisk **Disasm** ob
   (JSR, JMP, BNE…, `bsr`, `jsr`, `bra`…) przechodzi pod adres docelowy, **◀** wraca. **Start kodu** – początek programu.
 - 6502: rozkazy nieoficjalne (często w grach i demach) są małymi literami, np. `lax`, `sax`. Nieznane bajty to `.byte`,
   w 68000 – `dc.w`.
+- **Zapisz .asm…** (1.6) zapisuje cały program jako plik źródłowy z etykietami (`L_080f:`), a wywołania KERNAL-a
+  dostają nazwy (`jsr CHROUT`). Dla 6502 plik jest dla **64tass** i kompiluje się z powrotem do identycznego pliku
+  (polecenie jest w nagłówku: `64tass --cbm-prg -o gra.prg gra.asm`). Program dekoduje wszystko od startu kodu po kolei,
+  więc dane za kodem też wyglądają jak rozkazy. Przy przeróbkach zamień je na `.byte`. Dla 68000 powstaje plik `.s`
+  dla **vasm** (`vasmm68k_mot`), z hunkami kodu i etykietami skoków. Służy do czytania, bo relokacje i dane nie są
+  odtworzone.
+
+### Grafika C64 w edytorze hex (1.6)
+
+![Grafika C64](zrzut-grafika-c64.png)
+
+Karta **Grafika C64** obok Zakładek i Disassemblera pokazuje bajty od kursora jako obrazki:
+**sprite'y hires / multicolor** (24×21, co 64 bajty) albo **znaki hires / multicolor** (8×8, co 8 bajtów).
+**ile** to liczba obrazków, **×** to powiększenie, a **Wyrównaj** zaczyna od pełnego bloku. Dla `.prg` wyrównanie liczy
+się według adresu w pamięci C64, a pod sprite'ami jest adres i numer bloku (wartość, którą gra wpisuje do `$07F8–$07FF`).
+Kliknięcie obrazka przenosi kursor hex na jego pierwszy bajt. Przewijaj hex i patrz, kiedy pojawi się statek albo
+ludzik z gry.
+
+### Edytor sprite'ów i znaków (1.7)
+
+![Edytor sprite'ów](zrzut-edytor-sprite.png)
+
+Pod siatką obrazków jest powiększony **wybrany sprite albo znak** (kliknij go w siatce). Żeby rysować, włącz
+**Edycja** u góry okna edytora hex.
+
+- **Lewy przycisk** maluje wybranym kolorem, **prawy** tłem. Kolory wybierasz przyciskami nad obrazkiem
+  (hires: tło i piksel, multicolor: tło i trzy kolory). **PPM na kolorze** zmienia kolor z palety C64,
+  tylko do oglądania, bo kolory sprite'a ustawia gra w rejestrach VIC.
+- Narzędzia: wyczyść, odbij w poziomie / w pionie, negatyw, przesuń o piksel w cztery strony (w kółko).
+- Zmiany trafiają do edytora hex: bajty robią się czerwone, **Ctrl+Z** cofa, **Zapisz** zapisuje plik
+  (z kopią `.bak`, jeśli zaznaczona).
+- **Zapisz do pliku…**: sprite albo znak jako **.png** (powiększony ×4) albo surowe bajty **.bin**
+  (64 bajty sprite'a, 8 bajtów znaku). **Wczytaj .bin…** wstawia bajty z pliku w miejsce wybranego obrazka.
 
 ## Szukacz wartości w zapisach gier (Ctrl+Shift+W, 1.5)
 
@@ -870,6 +1074,14 @@ Do szukania, gdzie gra trzyma np. liczbę żyć, pieniądze albo poziom.
 - Wynik: **Pokaż w edytorze hex**, **Dodaj zakładkę…** (we wszystkich plikach z listy) albo **Zmień wartość w pliku…**
   – wpisuje nową liczbę od razu do wybranego zapisu (z kopią `.bak`).
 
+**Zrzuty pamięci emulatora (1.6).** Gdy gra nie ma zapisów, zrób w emulatorze kilka **snapshotów** (VICE: Plik →
+Zapisz zrzut stanu, `.vsf`; WinUAE / FS-UAE / Amiberry: zapis stanu `.uss`), za każdym razem przy innej liczbie żyć,
+i dodaj je do szukacza jak zapisy. Program wyciąga z nich pamięć komputera (C64: 64 KB, Amiga: Chip RAM), a wyniki
+są **adresami w pamięci**, np. `$0810` albo `$01C1A2`. Wpiszesz je w monitorze emulatora (VICE: Alt+H, `> 0810 09`)
+albo w Action Replay. W VICE działa też **Zmień wartość w pliku…**. Stany UAE są zwykle skompresowane, więc tam
+wartość zmienisz w monitorze emulatora. Obsługa zrzutów była sprawdzona na plikach testowych, a nie na prawdziwych
+zrzutach z VICE i Amiberry.
+
 ## Wtyczki (1.4)
 
 Wtyczka to plik `.py` w folderze **`~/.config/rav-commander/wtyczki/`** (Narzędzia → Wtyczki → Otwórz folder wtyczek).
@@ -885,7 +1097,12 @@ Przy pierwszym uruchomieniu program kładzie tam pięć przykładów z komentarz
 - `rc` daje: `rc.zaznaczone`, `rc.plik`, `rc.folder`, `rc.drugi_folder`, `rc.pliki`; okienka `rc.komunikat`,
   `rc.pytanie`, `rc.zapytaj`, `rc.wybierz`, `rc.pokaz_tekst`, `rc.pasek`; działania `rc.odswiez`, `rc.przejdz`,
   `rc.zaznacz`, `rc.otworz`, `rc.kopiuj`, `rc.przenies`, `rc.uruchom` (fish, też w terminalu albo z wynikiem), `rc.schowek`.
-  Pełny opis z przykładami jest w `CZYTAJ-MNIE.txt`.
+  Od 1.6 także `rc.rozpakuj(pliki)` (pliki z archiwum albo obrazu dysku jako prawdziwe pliki do czytania)
+  i `rc.jest_program("lame")`. Pełny opis z przykładami jest w `CZYTAJ-MNIE.txt`.
+- **Przykład 8 (1.6): muzyka MOD/SID do MP3.** Zaznacz moduły (`.mod .xm .s3m .it`, amigowe `mod.*`) i pliki `.sid`
+  i uruchom **Narzędzia → Wtyczki → Przykład: muzyka MOD/SID do MP3**. Wybierasz jakość (192, 320 kbit/s albo VBR),
+  a dla SID-ów długość nagrania, bo SID-y często grają w kółko. W Konsole widać postęp, a MP3 z tytułem i autorem
+  z nagłówka trafiają do folderu w drugim panelu. Potrzebne programy: `sudo pacman -S libopenmpt sidplayfp lame`.
 - Po zmianie pliku: **Ctrl+Alt+R** (Przeładuj wtyczki) – bez restartu programu.
 - **Nowa wtyczka…** tworzy plik z gotowym szkieletem i otwiera go w Kate.
 - Błąd we wtyczce nie wyłącza programu: pojawia się okno z opisem, numerem linii i przyciskiem „Otwórz plik wtyczki”.
@@ -943,6 +1160,106 @@ starszym; pomarańczowe pliki trzeba rozstrzygnąć samemu. Opcje na pasku: **Po
 nazwie: folder jest zielony, gdy w środku są tylko nowsze pliki) i **Zawartość** (pliki tego samego rozmiaru porównuje
 bajt po bajcie). Pełne okno synchronizacji z listą plików nadal jest pod **Ctrl+Shift+Y**.
 
+**Dwuklik na różniącym się pliku** (1.6) otwiera porównanie z plikiem o tej samej nazwie po drugiej stronie: tekstowe
+(jak Ctrl+Shift+K) albo w hex dla plików binarnych. Lewy panel jest zawsze po lewej.
+
+## Spis folderu albo serwera (Ctrl+Shift+L, 1.6)
+
+Do sprawdzania, co leży na innym komputerze, bez włączania go za każdym razem.
+
+1. Wejdź w panelu do folderu, który chcesz spisać, np. udziału drugiego komputera przez **Sieć** albo
+   **Serwery SFTP** (Ctrl+Shift+N), albo zaznacz ten folder.
+2. **Narzędzia → Zrób spis folderu…** (Ctrl+Shift+L). Nazwa podpowiada się sama (komputer, udział i data),
+   domyślnie spis trafia do `~/Dokumenty/Spisy`. Możesz pominąć ukryte pliki.
+3. Po skanowaniu powstają dwa pliki:
+   - **`nazwa.rcspis`**: otwierasz go w Rav Commanderze jak folder (dwuklik). Widzisz wszystkie foldery i pliki
+     z rozmiarami i datami, możesz sortować, filtrować, liczyć rozmiar folderów spacją i szukać. Samych plików
+     w spisie nie ma, więc kopiowanie z niego pokaże komunikat.
+   - **`nazwa.txt`**: drzewko jak z polecenia `tree`, z liczbą plików i rozmiarem każdego folderu.
+     Otworzysz je w każdym edytorze albo wydrukujesz.
+
+Spis to zdjęcie stanu z jednego dnia. Po zmianach na serwerze zrób nowy, bo data w nazwie je rozróżnia.
+
+### Porównanie spisów i szukanie w spisach (1.7)
+
+- **Narzędzia → Porównaj spisy…** (**Ctrl+Alt+L**): wybierz starszy i nowszy spis (jeśli dwa pliki .rcspis są
+  zaznaczone albo stoją pod kursorem w obu panelach, okno porówna je od razu). Karty **Przybyło**, **Zniknęło**
+  i **Zmienione** (inny rozmiar albo data). Folder, który przybył lub zniknął w całości, jest na liście raz,
+  z rozmiarem całej zawartości.
+- **Narzędzia → Szukaj w spisach…** (**Ctrl+Alt+F**): wpisz nazwę albo jej fragment (`turrican`) lub wzorzec
+  (`*.adf`, `gra*.lha`). Program przeszukuje wszystkie spisy z folderu spisów (domyślnie `~/Dokumenty/Spisy`,
+  razem z podfolderami). Przyciskiem **Folder spisów…** dodasz inny folder.
+- W obu oknach **dwuklik** otwiera spis w aktywnym panelu i ustawia kursor na tym pliku.
+
+## Tapety i pokaz slajdów (1.8)
+
+**Ustaw jako tapetę na** – PPM na pliku graficznym (też w podglądzie F3 i w pokazie slajdów). Najpierw wybierasz ekran
+(Ekran 1, Ekran 2, … z nazwą wyjścia i rozdzielczością, na końcu **Wszystkie ekrany**), potem tryb:
+przycięta (wypełnia ekran), dopasowana (cała, z marginesem), rozciągnięta, wyśrodkowana, kafelki (też tylko
+w pionie / w poziomie). Bez dodatkowych okien.
+
+- Plik jest **kopiowany** do `~/.local/share/wallpapers` (od 1.9; oryginał zostaje) – tapety z dysków montowanych
+  po starcie systemu się nie wczytywały. Ten sam plik nie jest kopiowany drugi raz.
+- Obrazki, których KDE nie zna (IFF z Amigi, Koala z C64), są od razu zamieniane na PNG w katalogu tapet
+  (oryginał zostaje na miejscu).
+- **Retro: ostre piksele** – mała grafika (Amiga, C64) powiększona całkowitą krotnością (×3, ×4…) bez wygładzania
+  do rozdzielczości ekranu, na środku, a dookoła ramka w kolorze tła obrazka. Obrazy Amigi hires (np. 640×256)
+  dostają podwójne linie, żeby nie były spłaszczone. Wynik: `nazwa-retro-1920x1080.png` w katalogu tapet.
+
+**Pokaz tapet z folderu** (PPM na folderze albo Narzędzia): tapeta KDE zmienia się co wybraną liczbę minut, losowo,
+alfabetycznie albo od najnowszych, na wybranym ekranie albo na wszystkich. To zwykły pokaz slajdów KDE – zostaje
+także po zamknięciu Rav Commandera. Folder poza katalogiem domowym (dysk montowany później) dostaje ostrzeżenie.
+
+**Pokaz slajdów** (Ctrl+Alt+I, przycisk w podglądzie obrazka, PPM na obrazku albo folderze) – obrazki z folderu
+na pełnym ekranie, od tego pod kursorem. Małe obrazki retro są powiększane ostrymi pikselami.
+
+| Klawisz | Działanie |
+|---|---|
+| Spacja | pauza / graj |
+| → ← (PgDn PgUp, kółko, klik po prawej/lewej) | następny / poprzedni |
+| Home / End | pierwszy / ostatni |
+| R | losowa kolejność |
+| + / − | dłużej / krócej (2–60 s) |
+| F, F11, dwuklik | pełny ekran / okno |
+| Esc | koniec |
+
+PPM w pokazie: to samo z menu, czas „Zmieniaj co” i **Ustaw jako tapetę na**. Program pamięta czas i losowanie.
+
+## Edytor znaków C64 (Ctrl+Alt+C, 1.8)
+
+Cały zestaw znaków naraz: 256 znaków 8×8 (2 KB). Po lewej siatka 16×16 (klik wybiera znak, strzałki też),
+po prawej duży znak do rysowania: **lewy przycisk** = wybrany kolor, **prawy** = tło. Przyciski: wyczyść, negatyw,
+odbicia, obrót o 90°, przesuwanie; Ctrl+Z cofa, Ctrl+C / Ctrl+V kopiuje znak między miejscami.
+**Multicolor** pokazuje i rysuje piksele podwójnej szerokości w 4 kolorach; PPM na kolorze zmienia go na inny z palety C64.
+Pole **Test** pisze wpisany tekst tym fontem (kody ekranowe: @ A–Z [ ] spacja cyfry).
+
+- Otwiera: `.bin`/`.raw`/`.chr` (2 KB; 4 KB = dwa zestawy, przełącznik u góry), `.prg`/`.64c` (adres ładowania
+  zostaje), `.png` (siatka 16×16 znaków – piksel inny niż tło to zapalony bit).
+- **Zapisz jako**: `.bin`, `.prg` (pyta o adres, np. 3000) albo `.png` do obejrzenia czy poprawki w programie graficznym.
+- Narzędzia → Edytor znaków C64 otwiera plik pod kursorem, jeśli ma rozmiar fontu.
+- W edytorze hex na karcie **Grafika C64** przycisk **Cały font…** otwiera 2 KB od zaznaczonego znaku – np. font
+  w środku gry. **Zapisz** wpisuje je z powrotem w to samo miejsce pliku (po pytaniu, z kopią w
+  `~/.cache/rav-commander/kopie-obrazow`).
+
+## Odtwarzacz muzyki w tle (Ctrl+Alt+P, 1.7)
+
+Zaznacz moduły (MOD, XM, S3M, IT, MED, OKT… oraz amigowe `mod.nazwa`), pliki SID albo zwykłą muzykę (MP3, OGG, FLAC, WAV)
+– albo cały folder – i wybierz **PPM → Odtwarzaj w tle** (Ctrl+Alt+P). Nad przyciskami funkcji pojawi się pasek:
+
+- ⏮ ⏯ ⏹ ⏭ – poprzedni (w trakcie utworu: od początku), pauza/graj (**Ctrl+Alt+Spacja**), stop, następny;
+- tytuł z nagłówka pliku (MOD, XM, SID: nazwa i autor) i czas;
+- **Playlista**: lista utworów, kliknięcie przeskakuje, „Wyczyść playlistę”; **PPM → Dodaj do playlisty** (Ctrl+Alt+A)
+  dopisuje kolejne pliki;
+- losowa kolejność i powtarzanie (program je pamięta), ✕ zatrzymuje i chowa pasek.
+
+Pliki z archiwów i obrazów dysków (.adf, .lha, .zip…) są najpierw wypakowywane. Grają programy systemowe:
+moduły – `openmpt123` (pakiet libopenmpt) albo `xmp`, SID-y – `sidplayfp`, reszta – `mpv` albo `ffplay`
+(`sudo pacman -S libopenmpt sidplayfp mpv`). SID-y nie mają końca, więc każdy gra 3 minuty
+(klucz `player_sid_seconds` w pliku konfiguracji).
+
+Od 1.8 muzykę zawsze da się wyłączyć: ⏹ na pasku, **Ctrl+Alt+End** („Zatrzymaj muzykę” – także w menu Narzędzia
+i na górze menu pod PPM, gdy coś gra). Zatrzymuje też odtwarzanie z podglądu F3.
+
 ## Szukanie duplikatów (Ctrl+Shift+D, 1.4)
 
 Narzędzia → Szukaj duplikatów… Szuka jednakowych plików w folderze aktywnego panelu (z podfolderami) i – jeśli zaznaczysz –
@@ -974,8 +1291,94 @@ Bez zmieniania kodu programu to samo dają **wtyczki** (rozdział „Wtyczki”)
 
 ## Ustawienia i zapamiętywanie układu
 
-Program zapisuje swoje ustawienia sam: większość zmian od razu, a resztę przy zamknięciu. Opcja **Narzędzia → Zapamiętaj układ** (Ctrl+Shift+S) zapisuje wszystko natychmiast, czyli rozmiar okna, szerokości paneli, foldery, zakładki, widoki, układ pasków i przycisków.
+Program zapisuje swoje ustawienia sam: większość zmian od razu, a resztę przy zamknięciu. Opcja **Ustawienia → Zapamiętaj układ** (Ctrl+Shift+S) zapisuje wszystko natychmiast, czyli rozmiar okna, szerokości paneli, foldery, zakładki, widoki, układ pasków i przycisków.
 
 
 `~/.config/rav-commander/config.json`: motyw (`theme`), polecenie terminala (`terminal`, %P = folder), ulubione programy (pasek u góry; prawy klik usuwa,
 „Dodaj” dodaje), ulubione foldery, ostatnie ścieżki i widoki paneli.
+
+## Taśmy C64 (1.9)
+
+### Na taśmę C64 (PRG → WAV), Ctrl+Alt+W
+
+Zaznacz jeden albo kilka plików **.prg** (albo jeden gotowy **.tap**) i wybierz **Na taśmę C64** (PPM, menu
+Narzędzia albo Ctrl+Alt+W). Program zapisuje je tak, jak robi to `SAVE` w C64 (standardowy zapis z ROM-u, bez turbo):
+nagłówek z nazwą, dane, każdy blok dwa razy. Kilka plików trafia po kolei na jedną taśmę – kolejność zmieniasz
+myszą na liście.
+
+- **Nazwa na taśmie** – to, co C64 pokaże po `FOUND` (do 16 znaków, polskie litery zamieniane na zwykłe).
+- **Zapisz jako**: WAV (do nagrania), TAP (dla emulatora VICE) albo oba.
+- **Fala**: prostokątna (domyślnie, najgłośniejsza) albo sinusoidalna (czasem lepsza przy zwykłym magnetofonie).
+- **Odwróć fazę** – gdy C64 nic nie znajduje, spróbuj z odwróconą fazą (niektóre kable ją odwracają).
+- Wynik trafia do folderu drugiego panelu.
+
+Jak nagrać: wyjście słuchawkowe/liniowe komputera → magnetofon (wejście mikrofonowe/liniowe) albo kabel
+audio → C2N. Głośność ok. 70–90%. Na C64: `LOAD` (Enter), PLAY, po `READY.` wpisz `RUN`.
+Zwykły zapis z ROM-u jest wolny: ok. 1 KB na 20 sekund (stąd kiedyś turbo).
+Gotowy **.tap** (np. gra z turbo) zamieniany jest na WAV wiernie, impuls po impulsie – turbo też zadziała.
+
+### Odczytaj taśmę C64 (WAV → TAP/PRG)
+
+Nagraj kasetę do pliku WAV (np. Audacity, 44 100 Hz), zaznacz go i wybierz **Odczytaj taśmę C64** (PPM na .wav).
+Okno od razu pokazuje znalezione pliki (✓ poprawne, ⚠ z błędem sumy kontrolnej – wtedy brana jest druga kopia
+bloku). **Zapisz** tworzy .tap (działa w emulatorze także z turbo) i pliki .prg/.seq. Faza: automatycznie
+(program próbuje obu), normalna albo odwrócona. Odczytujemy tylko zwykły zapis z ROM-u – programy z turbo
+zostają w .tap.
+
+![Odczyt taśmy C64](zrzut-odczyt-tasmy.png)
+
+### Taśmy .tap i .t64 jak foldery
+
+Pliki **.tap** z C64 (z podpisem `C64-TAPE-RAW`) i archiwa **.t64** otwierasz jak folder: widać programy (.prg) i pliki
+danych (.seq), można je kopiować F5 i oglądać F3. Bloki z turbo pokazują się jako `blok_01.bin`.
+Pliki .tap ze ZX Spectrum działają jak dawniej.
+
+## Obrazek na C64 (Ctrl+Alt+K, 1.9)
+
+PPM na obrazku → **Obrazek na C64** (albo Narzędzia, Ctrl+Alt+K). Po lewej oryginał, po prawej dokładnie to,
+co pokaże C64 (z ramką).
+
+![Obrazek na C64](zrzut-obrazek-c64.png)
+
+- **Format**:
+  - **Program .prg – multicolor / hires**: samouruchamiający się program – `LOAD`, `RUN` i obrazek jest na ekranie,
+    dowolny klawisz wraca do BASIC-a. Opcja **Od razu WAV** robi też dźwięk do nagrania na kasetę (ok. 5 minut).
+  - **Koala Painter (.koa)** – multicolor 160×200, do Koali i przeglądarek (Rav Commander pokazuje go pod F3).
+  - **Art Studio (.art)** – hires 320×200.
+- **Kadrowanie**: dopasuj (z ramką), wypełnij (przytnij), rozciągnij.
+- **Dithering**: 0 = płaskie plamy koloru, więcej = wzór kropek i łagodniejsze przejścia.
+- **Tło** (multicolor): wspólne dla całego obrazka, automatycznie najczęstszy kolor. **Ramka**: kolor brzegu ekranu.
+
+Ograniczenia C64: w hires w każdym polu 8×8 pikseli mogą być tylko 2 kolory, w multicolor w polu 4×8 (podwójnie
+szerokie piksele) 3 kolory plus wspólne tło – program sam dobiera najlepsze kolory dla każdego pola.
+
+## Bezpieczeństwo pracy (1.9)
+
+### Pomoc → Sprawdź program
+
+Lista programów systemowych, z których korzysta Rav Commander (7z, ddjvu, pdftoppm, openmpt123, sidplayfp, vice,
+qdbus6, undms…), pogrupowana: co jest (✓, z nazwą pakietu), czego brakuje (✗) i do czego służy. Na dole gotowe
+polecenie `sudo pacman -S --needed …` (i `yay -S …` dla pakietów z AUR). **Kopiuj polecenie** albo **Zainstaluj
+w Konsoli** (otwiera Konsolę, hasło wpisujesz sam). Wszystkie programy są opcjonalne.
+
+### Dziennik błędów
+
+Gdy w programie wystąpi błąd, pojawia się okno **„Coś poszło nie tak”** – program działa dalej. **Kopiuj szczegóły**
+kopiuje opis błędu razem z wersją programu, Pythona, Qt i systemu – wystarczy go wkleić przy zgłaszaniu.
+Wszystkie błędy są zapisywane w `~/.cache/rav-commander/bledy.log` (**Pomoc → Dziennik błędów**: podgląd, kopiowanie,
+czyszczenie). Ten sam błąd nie zasypuje okienkami – pokazuje się najwyżej raz na 30 sekund.
+
+### Kopia i przywracanie ustawień
+
+**Ustawienia → Zrób kopię ustawień (.zip)**: jeden plik z całym folderem `~/.config/rav-commander` – przyciski,
+paski, sesje, serwery, emulatory, kolory, wtyczki, zakładki hex – i (do wyboru) miejscami KDE z lewego panelu.
+Domyślnie `~/Dokumenty/rav-commander-ustawienia-RRRR-MM-DD.zip`.
+
+**Przywróć ustawienia z kopii…**: pokazuje, co jest w pliku, zapisuje obecne ustawienia obok
+(`~/.config/rav-commander-przed-przywroceniem-….zip`), przywraca i uruchamia program od nowa.
+
+### Przywracanie po awarii
+
+Program co 30 sekund zapamiętuje zakładki obu paneli. Jeśli się wysypie (albo komputer zgaśnie), przy następnym
+starcie zapyta: **„Przywrócić zakładki z ostatniej pracy?”** – z listą folderów i ostatnim błędem z dziennika
+w szczegółach. Wyłączenie pytania: `"crash_restore": false` w `config.json`.

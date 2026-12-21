@@ -13,7 +13,8 @@ from pathlib import Path
 from PySide6.QtCore import QProcess, Qt, QTimer
 from PySide6.QtGui import QFontDatabase, QIcon
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QPlainTextEdit, QSpinBox, QToolButton, QVBoxLayout, QWidget,
+    QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTabWidget, QToolButton,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 SID_EXT = {".sid", ".psid", ".rsid"}
@@ -101,11 +102,148 @@ class RetroAudioPage(QWidget):
         row.addWidget(self.btn)
         row.addWidget(self.song)
         row.addWidget(self.hint, 1)
+        # 1.8: moduły ProTrackera – karty z samplami i patternami
+        self.mod = None
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.setFocusPolicy(Qt.NoFocus)
+        self.tabs.addTab(self.text, "Informacje")
+        self.smp = QTreeWidget()
+        self.smp.setHeaderLabels(["Nr", "Nazwa", "Długość", "Głośność", "Finetune", "Pętla"])
+        self.smp.setRootIsDecorated(False)
+        self.smp.setAlternatingRowColors(True)
+        self.smp.setSelectionMode(QTreeWidget.ExtendedSelection)
+        self.smp.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+        self.smp.itemDoubleClicked.connect(lambda *_: self.listen_sample())
+        b_listen = QPushButton(QIcon.fromTheme("media-playback-start"), "Odsłuchaj")
+        b_listen.setToolTip("Zagraj zaznaczony sampel (podwójne kliknięcie też)")
+        b_listen.clicked.connect(self.listen_sample)
+        b_wav = QPushButton(QIcon.fromTheme("document-save"), "Zapisz jako WAV…")
+        b_wav.setToolTip("Zaznaczone sample do plików WAV (8 bit, 8287 Hz – tak Amiga PAL gra nutę C-2 z ProTrackera)")
+        b_wav.clicked.connect(self.save_samples)
+        b_all = QPushButton(QIcon.fromTheme("document-save-all"), "Wszystkie do WAV…")
+        b_all.clicked.connect(lambda: self.save_samples(all_=True))
+        sw = QWidget()
+        sl = QVBoxLayout(sw)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.addWidget(self.smp, 1)
+        sb = QHBoxLayout()
+        for b in (b_listen, b_wav, b_all):
+            b.setFocusPolicy(Qt.NoFocus)
+            sb.addWidget(b)
+        sb.addStretch(1)
+        sl.addLayout(sb)
+        self.tabs.addTab(sw, "Sample")
+        self.pat_nr = QSpinBox()
+        self.pat_nr.setPrefix("pattern ")
+        self.pat_nr.valueChanged.connect(self._show_pattern)
+        self.pat_pos = QSpinBox()
+        self.pat_pos.setPrefix("pozycja ")
+        self.pat_pos.valueChanged.connect(lambda v: self.mod and self.pat_nr.setValue(self.mod.order[v]))
+        self.pat_text = QPlainTextEdit()
+        self.pat_text.setReadOnly(True)
+        self.pat_text.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.pat_text.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+        pw = QWidget()
+        pl = QVBoxLayout(pw)
+        pl.setContentsMargins(0, 0, 0, 0)
+        pr = QHBoxLayout()
+        pr.addWidget(self.pat_pos)
+        pr.addWidget(self.pat_nr)
+        hint = QLabel("nuta · sampel · efekt")
+        hint.setStyleSheet("color: gray;")
+        pr.addWidget(hint)
+        pr.addStretch(1)
+        pl.addLayout(pr)
+        pl.addWidget(self.pat_text, 1)
+        self.tabs.addTab(pw, "Patterny")
+        self.sample_proc = QProcess(self)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(self.text, 1)
+        lay.addWidget(self.tabs, 1)
         lay.addLayout(row)
+        self._set_mod(None)
         self._state(False)
+
+    # ---- 1.8: MOD – sample i patterny
+    def _set_mod(self, mod):
+        self.mod = mod
+        self.tabs.tabBar().setVisible(mod is not None)
+        self.tabs.setCurrentIndex(0)
+        self.smp.clear()
+        if mod is None:
+            return
+        for s in mod.samples:
+            loop = f"{s.loop_start}+{s.loop_len}" if s.looped else ""
+            it = QTreeWidgetItem([f"{s.nr:2}", s.name, str(s.length) if s.length else "", str(s.volume) if s.length else "",
+                                  f"{s.finetune:+d}" if s.finetune else "", loop])
+            it.setData(0, Qt.UserRole, s.nr - 1)
+            for c in (0, 2, 3, 4):
+                it.setTextAlignment(c, Qt.AlignRight | Qt.AlignVCenter)
+            if not s.length:
+                it.setForeground(2, self.palette().placeholderText())
+            self.smp.addTopLevelItem(it)
+        for c in range(6):
+            self.smp.resizeColumnToContents(c)
+        self.pat_nr.blockSignals(True)
+        self.pat_nr.setRange(0, max(0, mod.patterns - 1))
+        self.pat_nr.setValue(mod.order[0] if mod.song_length else 0)
+        self.pat_nr.blockSignals(False)
+        self.pat_pos.blockSignals(True)
+        self.pat_pos.setRange(0, max(0, mod.song_length - 1))
+        self.pat_pos.setValue(0)
+        self.pat_pos.blockSignals(False)
+        self._show_pattern()
+
+    def _show_pattern(self, *_):
+        if self.mod is not None:
+            self.pat_text.setPlainText(self.mod.pattern_text(self.pat_nr.value()))
+
+    def _chosen(self, all_=False):
+        if self.mod is None:
+            return []
+        if all_:
+            return [s for s in self.mod.samples if s.length]
+        rows = [it.data(0, Qt.UserRole) for it in self.smp.selectedItems()]
+        return [self.mod.samples[r] for r in rows if self.mod.samples[r].length]
+
+    def listen_sample(self):
+        import tempfile
+        chosen = self._chosen()
+        if not chosen:
+            return
+        player = next((p for p in (["pw-play"], ["paplay"], ["aplay", "-q"], ["ffplay", "-nodisp", "-autoexit",
+                                                                                   "-loglevel", "quiet"])
+                       if shutil.which(p[0])), None)
+        if player is None:
+            QMessageBox.information(self, "Sampel", "Brak programu do odtwarzania WAV (pw-play, paplay, aplay).")
+            return
+        out = os.path.join(tempfile.gettempdir(), "ravcommander-sampel.wav")
+        self.mod.save_wav(chosen[0], out)
+        from .player import kill_proc, start_proc
+        kill_proc(self.sample_proc)
+        start_proc(self.sample_proc, player + [out])
+
+    def save_samples(self, all_=False):
+        chosen = self._chosen(all_)
+        if not chosen:
+            QMessageBox.information(self, "Sample", "Zaznacz sampel na liście (tylko te, które mają długość).")
+            return
+        base = Path(self.path).stem if Path(self.path).suffix else Path(self.path).name
+        start = str(Path(self.path).parent if os.access(Path(self.path).parent, os.W_OK) else Path.home())
+        if len(chosen) == 1:
+            s = chosen[0]
+            fn, _ = QFileDialog.getSaveFileName(self, "Zapisz sampel jako WAV",
+                                                os.path.join(start, _wav_name(base, s)), "WAV (*.wav)")
+            if fn:
+                self.mod.save_wav(s, fn)
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Folder na sample WAV", start)
+        if not folder:
+            return
+        for s in chosen:
+            self.mod.save_wav(s, os.path.join(folder, _wav_name(base, s)))
+        QMessageBox.information(self, "Sample", f"Zapisano {len(chosen)} sampli w {folder}")
 
     def player(self):
         return shutil.which("sidplayfp") if self.kind == "sid" else shutil.which("openmpt123")
@@ -136,6 +274,19 @@ class RetroAudioPage(QWidget):
         elif ext in MOD_EXT:
             info, samples = mod_info(data, ext)
             self.kind = "mod"
+            if info.get("Format", "").startswith("Moduł Amigi") or ext == ".mod":
+                from . import modfile
+                try:
+                    mod = modfile.load(path)
+                except (ValueError, OSError, struct.error, IndexError):
+                    mod = None
+                if mod is not None:
+                    self.path = path
+                    self._set_mod(mod)
+                    self.text.setPlainText(mod.summary())
+                    self.song.setVisible(False)
+                    return self._finish_load(path, autoplay, f"Moduł muzyczny · {info.get('Format', 'MOD')} · "
+                                                             f"patternów: {mod.patterns}")
             self.song.setVisible(False)
             desc = f"Moduł muzyczny · {info.get('Format', '')}"
             if samples:
@@ -143,8 +294,12 @@ class RetroAudioPage(QWidget):
         else:
             return None
         self.path = path
+        self._set_mod(None)
         width = max(len(k) for k in info) + 2
         self.text.setPlainText("\n".join([f"{k + ':':<{width}}{v}" for k, v in info.items() if v] + lines))
+        return self._finish_load(path, autoplay, desc)
+
+    def _finish_load(self, path, autoplay, desc):
         if not self.player():
             pkg = "sidplayfp" if self.kind == "sid" else "libopenmpt"
             self.hint.setText(f"Do odtwarzania potrzebny jest program z pakietu {pkg}: sudo pacman -S {pkg}")
@@ -168,7 +323,8 @@ class RetroAudioPage(QWidget):
         prog = self.player()
         if not prog or not self.path:
             return
-        self.proc.start(prog, self._args())
+        from .player import start_proc
+        start_proc(self.proc, [prog] + self._args())
         self._state(True)
 
     def _restart(self):
@@ -176,14 +332,21 @@ class RetroAudioPage(QWidget):
         self.toggle()
 
     def stop(self):
-        if self.proc.state() != QProcess.NotRunning:
-            self.proc.kill()
-            self.proc.waitForFinished(1000)
+        from .player import kill_proc
+        kill_proc(self.proc)
+        if hasattr(self, "sample_proc"):
+            kill_proc(self.sample_proc)
         self._state(False)
 
     def _state(self, playing):
         self.btn.setIcon(QIcon.fromTheme("media-playback-stop" if playing else "media-playback-start"))
         self.btn.setText("Stop" if playing else "Odtwórz")
+
+
+def _wav_name(base, s):
+    import re
+    name = re.sub(r"[^\w\-. ]+", "_", s.name).strip(" ._") if s.name else ""
+    return f"{base}-{s.nr:02d}" + (f"-{name}" if name else "") + ".wav"
 
 
 # ---------------------------------------------------------------- IFF 8SVX (1.4)

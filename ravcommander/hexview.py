@@ -184,6 +184,8 @@ class HexView(QAbstractScrollArea):
         self.compare = None          # HexData drugiego pliku – porównanie (1.4): różne bajty innym kolorem
         self.marks = []              # 1.5: zakładki [(adres, długość)] – obwódka wokół bajtów
         self.region = None           # 1.5: (adres, długość) – lekko podświetlony obszar (np. bieżący sektor)
+        self.addr_base = None        # 1.7: zrzut pamięci – adresy C64/Amigi ($0400…) zamiast przesunięć w pliku
+        self.addr_width = 4
         self.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
         self.setFocusPolicy(Qt.StrongFocus)
         self.viewport().setCursor(Qt.IBeamCursor)
@@ -293,7 +295,7 @@ class HexView(QAbstractScrollArea):
                 break
             y = r * self.lh
             p.setPen(dim)
-            p.drawText(dx, y + self.asc, f"{row_off:08X}")
+            p.drawText(dx, y + self.asc, self.addr_text(row_off))
             for c in range(ROW):
                 off = row_off + c
                 i = r * ROW + c
@@ -341,6 +343,12 @@ class HexView(QAbstractScrollArea):
                 p.setPen(fg)
                 p.drawText(hx.x(), y + self.asc, f"{b:02X}")
                 p.drawText(tx.x(), y + self.asc, _printable(b))
+
+    def addr_text(self, off):
+        """Etykieta wiersza/adresu: 8 cyfr przesunięcia albo adres w pamięci komputera ze zrzutu (1.7)."""
+        if self.addr_base is None:
+            return f"{off:08X}"
+        return f"${self.addr_base + off:0{self.addr_width}X}".ljust(8)
 
     def _cell(self, r, c, text, dx=0):
         y = r * self.lh
@@ -642,6 +650,8 @@ class SearchBar(QWidget):
         except ValueError:
             self._msg(f"Nie rozumiem adresu: {t}")
             return
+        if t.startswith("$") and not rel and v.addr_base is not None:      # 1.7: $D020 = adres w pamięci
+            n -= v.addr_base
         v.goto(v.cursor + sign * n if rel else n)
 
 
@@ -695,9 +705,12 @@ class HexEditor(QWidget):
         self.side = QTabWidget()
         self.side.addTab(self.marks, QIcon.fromTheme("bookmarks"), "Zakładki")
         self.side.addTab(self.disasm, QIcon.fromTheme("code-context"), "Disassembler")
+        from .c64gfx import GfxPanel                         # 1.6: sprite’y i znaki C64
+        self.gfx = GfxPanel(self.view, self.status)
+        self.side.addTab(self.gfx, QIcon.fromTheme("image-x-generic"), "Grafika C64")
         cfg = getattr(win, "config", None)
         if cfg is not None:
-            self.side.setCurrentIndex(int(cfg.get("hex_side_tab", 0) or 0) % 2)
+            self.side.setCurrentIndex(int(cfg.get("hex_side_tab", 0) or 0) % self.side.count())
             self.side.currentChanged.connect(lambda i: cfg.update(hex_side_tab=i) or cfg.save())
         split = QSplitter()
         split.addWidget(self.view)
@@ -722,6 +735,7 @@ class HexEditor(QWidget):
         self.view.load(path)
         self.marks.load(path)
         self.disasm.load(path)
+        self.gfx.load(path)
         self.read_only_reason = self._read_only_reason(path)
         self.b_edit.setChecked(editable and not self.read_only_reason)
         self.b_edit.setEnabled(not self.read_only_reason)
@@ -745,6 +759,8 @@ class HexEditor(QWidget):
     def _edit_toggled(self, on):
         self.view.editable = on
         self._changed()
+        if hasattr(self, "gfx"):
+            self.gfx.refresh()                   # 1.7: podpowiedź w edytorze sprite’ów
 
     def _changed(self):
         d = self.view.data
@@ -925,10 +941,11 @@ class HexCompare(QWidget):
     przewijanie i kursor chodzą razem, F7 / Shift+F7 skacze do następnej / poprzedniej różnicy,
     a lista po prawej pokazuje wszystkie różnice z wartościami (np. liczba żyć w zapisie gry: 3 → 2)."""
 
-    def __init__(self, win, left, right):
+    def __init__(self, win, left, right, mem=None):
         super().__init__(win, Qt.Window)
         self.win = win
         self.paths = [left, right]
+        self.mem = mem               # 1.7: (Memory lewy, Memory prawy, oryginalne pliki zrzutów) albo None
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.resize(1400, 700)
         self.views = [HexView(), HexView()]
@@ -1001,6 +1018,8 @@ class HexCompare(QWidget):
 
         for v, p in zip(self.views, self.paths):
             v.load(p)
+            if mem is not None:
+                v.addr_base, v.addr_width = mem[0].base, mem[0].width
         a, b = self.views[0].data, self.views[1].data
         self.views[0].compare, self.views[1].compare = b, a
         for v in self.views:
@@ -1013,6 +1032,10 @@ class HexCompare(QWidget):
             v.cursor_moved.connect(lambda off, o=o, v=v: self._sync_cursor(v, o, off))
             v.changed.connect(self._changed)
         self.ro = [HexEditor._read_only_reason(p) for p in self.paths]
+        if mem is not None:
+            self.ro = ["Pamięć wyciągnięta ze zrzutu – zmień wartość w monitorze emulatora."] * 2
+            self.b_finder.clicked.disconnect()
+            self.b_finder.clicked.connect(lambda: _open_finder(self.win, list(mem[2])))
         if all(self.ro):
             self.b_edit.setEnabled(False)
             self.b_edit.setToolTip(self.ro[0])
@@ -1054,7 +1077,11 @@ class HexCompare(QWidget):
             if len(d) >= 2:
                 s += f", 16 bit LE {int.from_bytes(d[:2], 'little')}"
             return s
-        self.status.setText(f"Adres {off} (0x{off:X})   ·   lewy: {val(x)}   ·   prawy: {val(y)}"
+        where = f"Adres {off} (0x{off:X})"
+        if self.mem is not None:
+            m = self.mem[0]
+            where = f"Adres {m.addr(off)} ({m.base + off})" + (f" – {r}" if (r := region_name(m, off)) else "")
+        self.status.setText(f"{where}   ·   lewy: {val(x)}   ·   prawy: {val(y)}"
                             + ("   ·   RÓŻNE" if x[:1] != y[:1] else ""))
 
     def _show(self, off, length=1):
@@ -1106,9 +1133,14 @@ class HexCompare(QWidget):
             h = " ".join(f"{x:02X}" for x in d[:6]) + (" …" if len(d) > 6 else "")
             return f"{h} ({d[0]})" if len(d) == 1 else h
         for off, n in runs:
-            it = QTreeWidgetItem([f"{off:08X}", str(n), fmt(a.read(off, n)), fmt(b.read(off, n))])
+            label = self.views[0].addr_text(off).strip()
+            it = QTreeWidgetItem([label, str(n), fmt(a.read(off, n)), fmt(b.read(off, n))])
             it.setData(0, Qt.UserRole, off)
-            it.setToolTip(0, f"{off} dziesiętnie")
+            if self.mem is not None:
+                m = self.mem[0]
+                it.setToolTip(0, f"{m.base + off} dziesiętnie" + (f" – {r}" if (r := region_name(m, off)) else ""))
+            else:
+                it.setToolTip(0, f"{off} dziesiętnie")
             self.list.addTopLevelItem(it)
         for c in range(4):
             self.list.resizeColumnToContents(c)
@@ -1133,12 +1165,13 @@ class HexCompare(QWidget):
         self._changed()
 
     def _changed(self):
-        names = [Path(p).name for p in self.paths]
+        names = [Path(p).name for p in (self.mem[2] if self.mem is not None else self.paths)]
         for i, (t, v) in enumerate(zip(self.titles, self.views)):
             n = len(v.data.edits) if v.data else 0
             side = "Lewy" if i == 0 else "Prawy"
+            extra = (self.mem[i].label if self.mem is not None else self.paths[i])
             t.setText(f"<b>{side}:</b> {'● ' if n else ''}{names[i]} "
-                      f"<span style='color:gray'>{self.paths[i]} · {v.data.size if v.data else 0} B</span>")
+                      f"<span style='color:gray'>{extra} · {v.data.size if v.data else 0} B</span>")
             t.setToolTip(self.ro[i] or self.paths[i])
         mod = any(v.data and v.data.modified for v in self.views)
         self.b_save.setEnabled(mod)
@@ -1203,8 +1236,63 @@ class HexCompare(QWidget):
         super().closeEvent(e)
 
 
+C64_REGIONS = [(0x0000, 0x00FF, "strona zerowa"), (0x0100, 0x01FF, "stos"), (0x0200, 0x03FF, "bufory i wektory systemu"),
+               (0x0400, 0x07E7, "pamięć ekranu (domyślnie)"), (0x07F8, 0x07FF, "wskaźniki sprite’ów"),
+               (0x0801, 0x9FFF, "program BASIC / RAM"), (0xA000, 0xBFFF, "RAM pod BASIC ROM"),
+               (0xC000, 0xCFFF, "RAM $C000"), (0xD000, 0xD3FF, "VIC-II (pod spodem RAM/znaki)"),
+               (0xD400, 0xD7FF, "SID"), (0xD800, 0xDBFF, "pamięć kolorów"), (0xDC00, 0xDDFF, "CIA 1/2"),
+               (0xDE00, 0xDFFF, "I/O 1/2"), (0xE000, 0xFFFF, "RAM pod KERNAL ROM")]
+
+
+def region_name(mem, off):
+    """Opis miejsca w pamięci C64 / Amigi dla adresu ze zrzutu (1.7)."""
+    a = mem.base + off
+    if mem.width == 4:
+        for lo, hi, name in C64_REGIONS:
+            if lo <= a <= hi:
+                return name
+        return ""
+    if a < 0x400:
+        return "wektory 68000"
+    return "Chip RAM"
+
+
+def _dump_ram(path):
+    """(Memory, plik z samą pamięcią w ~/.cache) albo None – zrzut VICE/UAE do porównania w hex (1.7)."""
+    from . import memdump
+    if not memdump.is_dump(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            m = memdump.detect(f.read())
+    except OSError:
+        return None
+    if m is None:
+        return None
+    import hashlib
+    d = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "rav-commander" / "zrzuty"
+    d.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha1(os.path.realpath(path).encode()).hexdigest()[:10]
+    out = d / f"{Path(path).stem}-{h}.ram"
+    out.write_bytes(m.ram)
+    olds = sorted(d.glob("*.ram"), key=lambda p: p.stat().st_mtime)
+    for p in olds[:-40]:                          # sprzątanie: najwyżej 40 ostatnich
+        try:
+            p.unlink()
+        except OSError:
+            pass
+    return m, str(out)
+
+
 def open_compare(win, left, right):
-    """Przy dużej różnicy rozmiarów pyta, czy porównywać (próg: config hex_compare_limit_mb, 0 = bez pytania)."""
+    """Przy dużej różnicy rozmiarów pyta, czy porównywać (próg: config hex_compare_limit_mb, 0 = bez pytania).
+    1.7: dwa zrzuty emulatora (VICE .vsf, UAE .uss) porównuje jako pamięć komputera z adresami C64/Amigi."""
+    ra, rb = _dump_ram(left), _dump_ram(right)
+    if ra and rb and ra[0].width == rb[0].width:
+        w = HexCompare(win, ra[1], rb[1], mem=(ra[0], rb[0], (left, right)))
+        _keep(win, w)
+        w.show()
+        return w
     cfg = getattr(win, "config", None)
     limit = float(cfg.get("hex_compare_limit_mb", 1)) if cfg is not None else 1
     if limit > 0:
@@ -1220,10 +1308,14 @@ def open_compare(win, left, right):
                        "To prawdopodobnie zupełnie inne pliki. Porównać mimo to?", default_yes=False):
                 return None
     w = HexCompare(win, left, right)
+    _keep(win, w)
+    w.show()
+    return w
+
+
+def _keep(win, w):
     eds = getattr(win, "_hex_editors", None)
     if eds is None:
         eds = win._hex_editors = []
     eds.append(w)
     w.destroyed.connect(lambda *_: w in eds and eds.remove(w))
-    w.show()
-    return w

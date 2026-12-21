@@ -117,6 +117,8 @@ def _percent(text):
     return int(m[-1]) if m else None
 
 
+SETSID = shutil.which("setsid")      # 2.0: util-linux; uruchamia zadanie we własnej grupie procesów
+
 PVCAT = str(Path(__file__).with_name("pvcat.py"))
 
 
@@ -180,6 +182,9 @@ class Runner(QObject):
         self.errors = []
         self.parent_w, self.jobs, self.on_success = parent, list(jobs), on_success
         self.done_outputs = []
+        self.done_jobs = []               # 2.0: (zadanie, pliki sprzed startu) – do sprzątania po Anuluj
+        self.clean_all_on_cancel = False
+        self._existing = set()
         from .progresswin import ProgressWin
         self.dlg = ProgressWin(parent, title)
         self.dlg.canceled.connect(self.cancel)
@@ -226,7 +231,12 @@ class Runner(QObject):
         self.proc.finished.connect(self._done)
         self.proc.errorOccurred.connect(self._error)
         self.err = ""
-        self.proc.start(self.job.program, self.job.args)
+        # 2.0: zapamiętujemy, co już było (np. plik o tej samej nazwie) – sprzątanie usuwa tylko nowe pliki
+        self._existing = {f for pat in self.job.outputs for f in glob.glob(pat)}
+        if SETSID:      # 2.0: własna grupa procesów – Anuluj zabija też tar/gzip/split, a nie tylko bash
+            self.proc.start(SETSID, [self.job.program, *self.job.args])
+        else:
+            self.proc.start(self.job.program, self.job.args)
 
     def _out(self):
         data = bytes(self.proc.readAllStandardOutput()).decode(errors="replace")
@@ -258,6 +268,7 @@ class Runner(QObject):
         if code != 0:
             self._fail(self.err[-1200:] or f"Kod błędu {code}")
             return
+        self.done_jobs.append((self.job, self._existing))
         try:
             if self.job.after:
                 self.job.after()
@@ -266,9 +277,12 @@ class Runner(QObject):
             return
         self._next()
 
-    def _cleanup(self, job):
+    def _cleanup(self, job, existing=None):
+        existing = self._existing if existing is None else existing
         for pat in job.outputs:
             for f in glob.glob(pat):
+                if f in existing:
+                    continue
                 try:
                     if os.path.isdir(f):
                         shutil.rmtree(f)      # tylko świeżo utworzony folder rozpakowywania
@@ -293,9 +307,22 @@ class Runner(QObject):
             return
         self.cancelled = True
         if self.proc and self.proc.state() != QProcess.NotRunning:
+            pid = self.proc.processId()
+            if SETSID and pid > 0:
+                import signal
+                for sig in (signal.SIGTERM, signal.SIGKILL):
+                    try:
+                        os.killpg(pid, sig)
+                    except OSError:
+                        break
+                    if self.proc.waitForFinished(1500):
+                        break
             self.proc.kill()
             self.proc.waitForFinished(2000)
         self._cleanup(self.job)
+        if self.clean_all_on_cancel:     # 2.0: pakowanie – znikają też archiwa skończone w tej samej operacji
+            for job, existing in self.done_jobs:
+                self._cleanup(job, existing)
         self._close_dialog()
         self.finished.emit(False, "Anulowano")
 
@@ -371,7 +398,7 @@ def _jobs_for(names, src_dir, base, opts):
 
         def make_exec():
             os.chmod(out, 0o755)
-        return [Job(title, sz, args, src_dir, [str(out)], True, make_exec)], out
+        return [Job(title, sz, args, src_dir, [glob.escape(str(out))], True, make_exec)], out
 
     # --- 7z albo ZIP przez 7z (hasło AES-256)
     if fmt == "7z" or (fmt == "zip" and (pw or not tool("zip"))):
@@ -387,7 +414,7 @@ def _jobs_for(names, src_dir, base, opts):
                         ("-mem=AES256" if fmt == "zip" else "-mhe=off"))
         args += _excludes_7z(opts) + [str(out), "--", *names]
         first = Path(f"{out}.001") if split else out
-        return [Job(title, sz, args, src_dir, [str(out), f"{glob.escape(str(out))}.*"], True)], first
+        return [Job(title, sz, args, src_dir, [glob.escape(str(out)), f"{glob.escape(str(out))}.*"], True)], first
 
     # --- ZIP programem zip (standardowe archiwum wieloczęściowe .z01 .z02 … .zip)
     if fmt == "zip":
@@ -398,7 +425,9 @@ def _jobs_for(names, src_dir, base, opts):
         args += [str(out), *names]
         for x in opts.get("exclude", []):
             args += ["-x", x, "-x", f"*/{x}"]
-        pats = [str(out), f"{glob.escape(str(out.with_suffix('')))}.z[0-9][0-9]"]
+        # zip pisze najpierw do pliku tymczasowego „ziXXXXXX” obok archiwum (2.0: też sprzątamy)
+        pats = [glob.escape(str(out)), f"{glob.escape(str(out.with_suffix('')))}.z[0-9][0-9]",
+                f"{glob.escape(str(out.parent))}/zi??????"]
         return [Job(title, tool("zip"), args, src_dir, pats, progress=zip_count_progress)], out
 
     # --- tar.gz / tar.xz / tar.zst (z podziałem przez split)
@@ -415,7 +444,7 @@ def _jobs_for(names, src_dir, base, opts):
     else:
         script = f"tar -c -I {shlex.quote(comp)} {excl} -f {shlex.quote(str(out))} -- \"$@\""
         first = out
-        pats = [str(out)]
+        pats = [glob.escape(str(out))]
     prog = tar_checkpoint_progress(_dir_bytes([os.path.join(src_dir, n) for n in names]))
     return [Job(title, "bash", ["-c", script, "pack", *names], src_dir, pats, progress=prog)], first
 
@@ -471,7 +500,8 @@ def pack(win, paths, opts):
         names = ", ".join(Path(r).name for r in results[:3]) + (" …" if len(results) > 3 else "")
         win.statusBar().showMessage(f"Utworzono: {names}", 6000)
 
-    run(win, "Pakowanie", jobs, after_all)
+    r = run(win, "Pakowanie", jobs, after_all)
+    r.clean_all_on_cancel = True          # 2.0: Anuluj = żadnych połówek ani archiwów z tej operacji
 
 
 def quick_pack(win, fmt, split=0):

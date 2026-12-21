@@ -414,3 +414,85 @@ class OpenWithDialog(QDialog):
             QMessageBox.warning(self, "Otwórz za pomocą", "Nie udało się zapisać programu domyślnego.")
         launch_app(app, self.paths)
         self.accept()
+
+
+# ------------------------------------------------------------ 2.0: ulubiony program z menu KDE
+def favorite_from_app(app):
+    """Program z menu (plik .desktop) → wpis paska ulubionych {name, cmd, icon}.
+    Z pola Exec zostają kody %f %F %u %U (obsługuje je MainWindow.launch), reszta kodów znika."""
+    try:
+        args = shlex.split(app["exec"])
+    except ValueError:
+        args = app["exec"].split()
+    keep = {"%f", "%F", "%u", "%U"}
+    args = [a for a in args if a in keep or not (len(a) == 2 and a[0] == "%")]
+    if app.get("terminal"):
+        args = ["konsole", "-e"] + args
+    return {"name": app["name"], "cmd": shlex.join(args), "icon": app.get("icon") or "application-x-executable"}
+
+
+def favorite_from_file(path):
+    """Plik przeciągnięty na pasek (.desktop albo plik wykonywalny) → wpis paska, inaczej None."""
+    p = Path(path)
+    if p.suffix == ".desktop":
+        cp = _read_ini(p)
+        if cp is None or not cp.has_section("Desktop Entry") or not cp["Desktop Entry"].get("Exec"):
+            return None
+        e = cp["Desktop Entry"]
+        return favorite_from_app(dict(name=e.get("Name[pl]") or e.get("Name") or p.stem, exec=e.get("Exec"),
+                                      icon=e.get("Icon"), terminal=e.get("Terminal", "false") == "true"))
+    if p.is_file() and os.access(p, os.X_OK):
+        return {"name": p.stem, "cmd": shlex.quote(str(p)), "icon": p.stem}
+    return None
+
+
+class ProgramPickerDialog(QDialog):
+    """Dodaj ulubiony program: lista programów z menu KDE (z wyszukiwaniem) zamiast drzewka katalogów."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("Dodaj ulubiony program")
+        self.resize(460, 560)
+        self.result_prog = None
+        lay = QVBoxLayout(self)
+        lay.addWidget(QLabel("Wybierz program z menu KDE. Inny plik możesz też przeciągnąć z panelu na pasek."))
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Szukaj programu…")
+        self.search.setClearButtonEnabled(True)
+        lay.addWidget(self.search)
+        self.list = QListWidget()
+        lay.addWidget(self.list, 1)
+        for a in sorted((a for a in all_apps().values() if not a["nodisplay"]), key=lambda a: a["name"].lower()):
+            it = QListWidgetItem(QIcon.fromTheme(a["icon"], QIcon.fromTheme("application-x-executable")), a["name"])
+            it.setData(Qt.UserRole, a)
+            it.setToolTip(a["exec"])
+            self.list.addItem(it)
+        if self.list.count():
+            self.list.setCurrentRow(0)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Ok).setText("Dodaj")
+        bb.button(QDialogButtonBox.Cancel).setText("Anuluj")
+        self.file_btn = bb.addButton("Z pliku…", QDialogButtonBox.ActionRole)
+        self.file_btn.setToolTip("Wybierz plik programu z dysku (jak dawniej)")
+        bb.accepted.connect(self._ok)
+        bb.rejected.connect(self.reject)
+        self.file_btn.clicked.connect(self._from_file)
+        lay.addWidget(bb)
+        self.search.textChanged.connect(lambda t: OpenWithDialog._filter(self, t))
+        self.list.itemDoubleClicked.connect(lambda _i: self._ok())
+        self.search.setFocus()
+
+    def _ok(self):
+        it = self.list.currentItem()
+        if it is None or it.isHidden():
+            return
+        self.result_prog = favorite_from_app(it.data(Qt.UserRole))
+        self.accept()
+
+    def _from_file(self):
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(self, "Wybierz program", "/usr/bin")
+        if path:
+            self.result_prog = favorite_from_file(path) or {"name": Path(path).stem, "cmd": shlex.quote(path),
+                                                            "icon": Path(path).stem}
+            self.accept()

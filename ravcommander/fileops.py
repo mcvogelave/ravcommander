@@ -110,6 +110,8 @@ def delete(parent, paths, permanent=False):
         return 0
     if archive.read_only(parent, paths, "Usuwania"):
         return 0
+    if not permanent and all(trash_root(p) for p in paths):      # 1.7: Del w koszu usuwa na zawsze
+        return delete_from_trash(parent, paths)
     n = len(paths)
     what = f"„{Path(paths[0]).name}”" if n == 1 else f"{n} elementów"
     question = (f"Usunąć NA ZAWSZE {what}?\nTej operacji nie można cofnąć."
@@ -119,6 +121,7 @@ def delete(parent, paths, permanent=False):
         if not ask(parent, "Usuń", question, None if permanent else (cfg, "confirm_trash"), default_yes=False):
             return 0
     done = 0
+    no_trash = []                               # 1.7: tych nie dało się wrzucić do kosza
     for p in map(Path, paths):
         try:
             if permanent:
@@ -129,10 +132,102 @@ def delete(parent, paths, permanent=False):
                 if not ok:
                     ok = _trash_fallback(p)
                 if not ok:
-                    raise OSError("nie udało się przenieść do kosza")
+                    if os.path.lexists(p):
+                        no_trash.append(p)
+                        continue
             done += 1
         except OSError as e:
             QMessageBox.warning(parent, "Usuń", f"Błąd dla „{p.name}”:\n{e}")
+    if no_trash:
+        done += _delete_without_trash(parent, no_trash)
+    return done
+
+
+def _why_no_trash(p: Path):
+    """Krótki powód, czemu kosz nie zadziałał (do okna z pytaniem)."""
+    parent = p.parent
+    if not os.access(parent, os.W_OK):
+        return (f"Brak prawa zapisu w folderze „{parent}” (właściciel: {_owner(parent)}). "
+                "Usunąć się tego nie da bez praw – np. pliki skopiowane jako root.")
+    try:
+        from PySide6.QtCore import QStorageInfo
+        st = QStorageInfo(str(parent))
+        fs = bytes(st.fileSystemType()).decode(errors="replace")
+        if st.isReadOnly():
+            return f"Dysk „{st.rootPath()}” jest zamontowany tylko do odczytu."
+        if st.rootPath() != QStorageInfo.root().rootPath() and fs:
+            return (f"Ten dysk ({st.rootPath()}, system plików {fs}) nie ma kosza albo nie da się na nim "
+                    "założyć folderu .Trash (częste na dyskach z Windows i pendrive'ach).")
+    except Exception:
+        pass
+    return "System nie przyjął tych plików do kosza."
+
+
+def _owner(path):
+    try:
+        import pwd
+        return pwd.getpwuid(os.stat(path).st_uid).pw_name
+    except (KeyError, OSError, ImportError):
+        return "?"
+
+
+def _delete_without_trash(parent, paths):
+    """Kosz nie zadziałał – zamiast samego błędu pytamy, czy usunąć na zawsze (1.7)."""
+    n = len(paths)
+    what = f"„{paths[0].name}”" if n == 1 else f"{n} elementów"
+    box = QMessageBox(QMessageBox.Warning, "Usuń",
+                      f"Nie udało się przenieść {what} do kosza.\n\n{_why_no_trash(paths[0])}\n\n"
+                      "Usunąć NA ZAWSZE (bez kosza)?", QMessageBox.Yes | QMessageBox.No, parent)
+    box.setDefaultButton(QMessageBox.No)
+    box.button(QMessageBox.Yes).setText("Usuń na zawsze")
+    if box.exec() != QMessageBox.Yes:
+        return 0
+    done = 0
+    for p in paths:
+        try:
+            _remove(p)
+            done += 1
+        except OSError as e:
+            QMessageBox.warning(parent, "Usuń", f"Błąd dla „{p.name}”:\n{e}")
+            break
+    return done
+
+
+def trash_root(path):
+    """Katalog kosza (…/Trash albo …/.Trash-1000), gdy `path` leży w jego „files”, inaczej None (1.7)."""
+    p = Path(os.path.abspath(str(path)))
+    for anc in p.parents:
+        if anc.name == "files":
+            root = anc.parent
+            if root.name == "Trash" or root.name.startswith(".Trash") or root.parent.name == ".Trash":
+                if (root / "info").is_dir():
+                    return root
+    return None
+
+
+def delete_from_trash(parent, paths):
+    """Del/F8 w koszu: usuwa na zawsze (razem z plikiem .trashinfo), zamiast wrzucać do kosza drugi raz."""
+    n = len(paths)
+    what = f"„{Path(paths[0]).name}”" if n == 1 else f"{n} elementów"
+    if not ask(parent, "Usuń z kosza", f"Usunąć z kosza NA ZAWSZE {what}?\nTej operacji nie można cofnąć.",
+               default_yes=False):
+        return 0
+    done = 0
+    for p in map(Path, paths):
+        root = trash_root(p)
+        try:
+            _remove(p)
+            done += 1
+        except OSError as e:
+            QMessageBox.warning(parent, "Usuń z kosza", f"Błąd dla „{p.name}”:\n{e}")
+            continue
+        top = p.relative_to(root / "files").parts[0]
+        if top == p.name:                                  # element z wierzchu kosza – sprzątamy jego opis
+            for extra in (root / "info" / (top + ".trashinfo"), root / "directorysizes"):
+                try:
+                    extra.unlink()
+                except OSError:
+                    pass
     return done
 
 

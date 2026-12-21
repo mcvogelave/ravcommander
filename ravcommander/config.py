@@ -57,6 +57,7 @@ DEFAULTS = {
     "confirm_overwrite": True, # pytaj przed nadpisaniem istniejącego pliku
     "confirm_copy": True,      # pytaj przed kopiowaniem (F5, przeciąganie)
     "confirm_move": True,      # pytaj przed przenoszeniem (F6, przeciąganie z Shift)
+    "sort_new_items": True,    # 2.0: nowy katalog/plik od razu na miejscu wg sortowania (False = na dole listy)
     "confirm_trash": True,     # 1.3: pytaj przed przeniesieniem do kosza (usuwanie na zawsze pyta zawsze)
     "show_messages": True,     # pasek "Komunikaty systemowe" pod przyciskami
     "left_show_tabs": True,    # pasek zakładek w lewym panelu
@@ -89,6 +90,11 @@ DEFAULTS = {
     "breadcrumbs": True,       # 1.3: ścieżka jako klikalne „okruszki” (False = zwykłe pole tekstowe)
     "viewer_3d": "",           # 1.3: przeglądarka obiektów 3D (%f = plik); puste = wykryj (f3d, flatpak…)
     "emulators": {},           # 1.3: polecenia emulatorów {"c64", "amiga", "amiga_hd", "amiga_model", "amiga_hd_model"}
+    "pdf_view": "ciagly",      # 1.8: podgląd PDF – „ciagly” albo „strona” (jak djvu_view)
+    "slideshow_seconds": 5,    # 1.8: pokaz slajdów – czas jednego obrazka
+    "slideshow_random": False, # 1.8: pokaz slajdów w losowej kolejności
+    "check_updates": False,    # 1.8: raz dziennie przy starcie sprawdź wersję na GitHubie
+    "crash_restore": True,     # 1.9: po awarii zapytaj o przywrócenie ostatnich zakładek (recovery.py)
     "pack_last": None,         # ostatnie ustawienia okna pakowania          # szerokości: [panel ulubionych, lewy, prawy]
 }
 

@@ -24,8 +24,43 @@ def writable():
     return [(n, e) for n, e in FORMATS if e in w or (e == "jpg" and "jpeg" in w) or (e == "tiff" and "tif" in w)]
 
 
+RETRO_EXTS = {"iff", "ilbm", "lbm", "koa", "kla"}          # 1.7: grafiki Amigi i C64 (retroimg.py)
+
+
+def is_retro(path):
+    from . import retroimg
+    try:
+        return retroimg.sniff(path) == "ilbm" or retroimg.is_koala(path)
+    except OSError:
+        return False
+
+
 def is_image(path):
-    return Path(path).suffix[1:].lower() in readable_exts()
+    ext = Path(path).suffix[1:].lower()
+    if ext in readable_exts():
+        return True
+    if ext in RETRO_EXTS or not ext or Path(path).name.lower()[1:4] == "pic":
+        return is_retro(path)
+    return False
+
+
+def read_image(src, auto_transform=True):
+    """QImage z pliku: zwykłe formaty przez Qt, IFF ILBM i Koala przez retroimg (1.7)."""
+    if is_retro(src):
+        from . import retroimg
+        try:
+            img = retroimg.load_retro_qimage(src)
+        except (ValueError, IndexError) as e:
+            raise OSError(str(e))
+        if img is None or img.isNull():
+            raise OSError("nie udało się odczytać obrazka")
+        return img
+    r = QImageReader(src)
+    r.setAutoTransform(auto_transform)
+    img = r.read()
+    if img.isNull():
+        raise OSError(r.errorString())
+    return img
 
 
 class ImageConvertDialog(QDialog):
@@ -235,15 +270,12 @@ class ImageConvertDialog(QDialog):
         self.i += 1
         self.bar.setValue(self.i)
         try:
-            r = QImageReader(src)
-            r.setAutoTransform(self.exif.isChecked())
-            img = r.read()
-            if img.isNull():
-                raise OSError(r.errorString())
+            img = read_image(src, self.exif.isChecked())
             ns = self._new_size(img.size())
             if ns:
                 mode = Qt.IgnoreAspectRatio if self.r_exact.isChecked() else Qt.KeepAspectRatio
-                img = img.scaled(ns, mode, Qt.SmoothTransformation)
+                smooth = Qt.FastTransformation if is_retro(src) else Qt.SmoothTransformation   # retro: ostre piksele
+                img = img.scaled(ns, mode, smooth)
             ext = self.fmt.currentData()
             if ext in ("jpg", "bmp") and img.hasAlphaChannel() and self.bg.isChecked():
                 bgimg = QImage(img.size(), QImage.Format_RGB32)

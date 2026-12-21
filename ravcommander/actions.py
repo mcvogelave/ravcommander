@@ -298,7 +298,13 @@ def _create_new(win, default, content=None, executable=False, template=None, fol
             target.write_text(content or "", encoding="utf-8")
             if executable:
                 target.chmod(0o755)
+        if win.config.get("sort_new_items", True):
+            # 2.0: nowy katalog/plik od razu na swoim miejscu wg sortowania, a nie na dole listy
+            panel.model.force_python(panel.path)
         panel.refresh(select=name)
+        if win.config.get("sort_new_items", True):
+            from PySide6.QtCore import QTimer       # watcher potrafi dopisać wiersz z opóźnieniem
+            QTimer.singleShot(400, lambda: panel.path == str(here) and panel.refresh(select=name))
     except OSError as e:
         QMessageBox.warning(win, title, str(e))
 
@@ -366,7 +372,10 @@ def rename_item(win):
     if ok and name.strip() and name != src.name:
         try:
             src.rename(src.with_name(name.strip()))
-            win.active.refresh(select=name.strip())
+            panel = win.active
+            panel.refresh(select=name.strip())
+            from PySide6.QtCore import QTimer                      # 1.7: QFileSystemWatcher zgłasza zmianę z opóźnieniem
+            QTimer.singleShot(400, lambda: (panel.model.resort(), panel.refresh(select=name.strip())))
         except OSError as e:
             QMessageBox.warning(win, "Zmień nazwę", str(e))
 
@@ -518,7 +527,7 @@ def select_same_ext(win):
         win.statusBar().showMessage(f"Zaznaczono {n} plików *{ext}", 3000)
 
 
-@action("Szukaj plików…", key="Alt+F7", row=None, icon="edit-find")
+@action("Szukaj plików…", key="Alt+F7", extra_keys=("Ctrl+F",), row=None, icon="edit-find")
 def search_files(win):
     from .tools import SearchDialog
     d = SearchDialog(win)
@@ -532,6 +541,148 @@ def compare_dirs(win):
     """1.4: kolory różnic w obu panelach i pasek z synchronizacją (comparebar.py)."""
     from . import comparebar
     comparebar.toggle(win)
+
+
+@action("Zrób spis folderu…", key="Ctrl+Shift+L", row=None, icon="view-list-tree")
+def make_listing(win):
+    """1.6: spis wszystkich plików folderu (np. serwera w sieci) do pliku .rcspis + drzewko .txt.
+    Bierze zaznaczony folder, a gdy nic nie zaznaczono – bieżący folder aktywnego panelu."""
+    from . import spis
+    sel = [p for p in win.active.selected_paths() if Path(p).is_dir() and Path(p).name != ".."]
+    spis.run_dialog(win, sel[0] if len(sel) == 1 else win.active.path)
+    return True
+
+
+@action("Porównaj spisy…", key="Ctrl+Alt+L", row=None, icon="kompare")
+def compare_listings(win):
+    """1.7: co przybyło / zniknęło / zmieniło się między dwoma spisami (.rcspis) tego samego folderu."""
+    from . import spis
+    spis.compare_dialog(win, win.active.selected_paths() + win.other.selected_paths()
+                        if hasattr(win, "other") else win.active.selected_paths())
+    return True
+
+
+@action("Szukaj w spisach…", key="Ctrl+Alt+F", row=None, icon="edit-find")
+def search_listings(win):
+    """1.7: szukanie nazwy we wszystkich spisach naraz (folder spisów z Opcji / okna spisu)."""
+    from . import spis
+    spis.search_dialog(win)
+    return True
+
+
+@action("Odtwarzaj w tle", key="Ctrl+Alt+P", row=None, icon="media-playback-start")
+def play_music(win):
+    """1.7: MOD / SID / MP3 w tle – zaznaczone pliki albo cała muzyka z zaznaczonego folderu."""
+    from . import player
+    paths = win.active.selected_paths() or [win.active.path]
+    player.bar(win).play_files(paths)
+    return True
+
+
+@action("Dodaj do playlisty", key="Ctrl+Alt+A", row=None, icon="media-playlist-append")
+def queue_music(win):
+    from . import player
+    if paths := _need_selection(win):
+        player.bar(win).play_files(paths, append=True)
+    return True
+
+
+@action("Odtwarzacz: pauza / graj", key="Ctrl+Alt+Space", row=None, icon="media-playback-pause")
+def pause_music(win):
+    from . import player
+    b = player.bar(win, create=False)
+    if b is not None:
+        b.toggle_pause()
+    return True
+
+
+@action("Pokaz slajdów", key="Ctrl+Alt+I", row=None, icon="view-presentation")
+def slideshow(win):
+    """1.8: obrazki z folderu na pełnym ekranie, od obrazka pod kursorem."""
+    from . import slideshow as ss
+    ss.start(win)
+    return True
+
+
+@action("Pokaz tapet z folderu…", row=None, icon="preferences-desktop-wallpaper")
+def wallpaper_slideshow(win):
+    """1.8: tapeta KDE zmieniana co X minut z zaznaczonego folderu (albo bieżącego)."""
+    import os
+    from .wallpaper import SlideshowWallpaperDialog
+    sel = [p for p in win.active.selected_paths() if os.path.isdir(p)]
+    SlideshowWallpaperDialog(win, sel[0] if sel else win.active.path).exec()
+    return True
+
+
+@action("Edytor znaków C64…", key="Ctrl+Alt+C", row=None, icon="preferences-desktop-font")
+def charset_editor(win):
+    """1.8: cały zestaw znaków C64 (2 KB). Otwiera plik pod kursorem, gdy ma rozmiar fontu."""
+    from . import charset
+    from .preview import current_path
+    p = current_path(win.active)
+    charset.open_editor(win, p if p and charset.looks_like_charset(p) else None)
+    return True
+
+
+@action("Zatrzymaj muzykę", key="Ctrl+Alt+End", row=None, icon="media-playback-stop")
+def stop_music(win):
+    """1.8: zatrzymuje muzykę w tle i w podglądzie (hotfix: wcześniej nie dało się jej wyłączyć)."""
+    from . import player
+    player.stop_all(win)
+    win.statusBar().showMessage("Zatrzymano muzykę", 2000)
+    return True
+
+
+@action("Na taśmę C64 (PRG → WAV)…", key="Ctrl+Alt+W", row=None, icon="media-tape")
+def prg_to_tape(win):
+    """1.9: programy .prg (albo gotowy .tap) jako dźwięk do nagrania na kasetę dla prawdziwego C64."""
+    from . import tape, tapedialog
+    paths = [p for p in win.active.selected_paths()
+             if Path(p).suffix.lower() in tapedialog.PRG_EXT or Path(p).suffix.lower() == ".tap"]
+    if not paths:
+        QMessageBox.information(win, "Na taśmę C64", "Zaznacz pliki .prg (kilka = po kolei na jednej taśmie) "
+                                "albo jeden plik .tap.")
+        return
+    paths = tapedialog.real_paths(win, paths)
+    taps = [p for p in paths if tape.is_c64_tap(p)]
+    if taps and len(paths) > 1:
+        QMessageBox.information(win, "Na taśmę C64", "Plik .tap zamieniam na WAV pojedynczo – zaznacz tylko jego.")
+        return
+    if paths:
+        tapedialog.PrgToTapeDialog(win, paths).exec()
+    return True
+
+
+@action("Odczytaj taśmę C64 (WAV → TAP/PRG)…", row=None, icon="media-tape")
+def read_tape(win):
+    """1.9: nagranie z magnetofonu C64 (WAV) → .tap i pliki .prg."""
+    from . import tapedialog
+    paths = [p for p in win.active.selected_paths() if Path(p).suffix.lower() == ".wav"]
+    if not paths:
+        QMessageBox.information(win, "Odczyt taśmy C64", "Zaznacz nagranie kasety w formacie WAV.")
+        return
+    paths = tapedialog.real_paths(win, paths[:1])
+    if paths:
+        tapedialog.ReadTapeDialog(win, paths[0]).exec()
+    return True
+
+
+@action("Obrazek na C64…", key="Ctrl+Alt+K", row=None, icon="image-x-generic")
+def image_to_c64(win):
+    """1.9: PNG/JPG/… → Koala, Art Studio albo samouruchamiający się .prg (do obejrzenia na prawdziwym C64)."""
+    from . import tapedialog
+    from .imageconv import is_image
+    paths = [p for p in win.active.selected_paths() if is_image(p)]
+    if not paths:
+        QMessageBox.information(win, "Obrazek na C64", "Zaznacz plik graficzny (PNG, JPG, BMP, IFF…).")
+        return
+    paths = tapedialog.real_paths(win, paths[:1])
+    if paths:
+        try:
+            tapedialog.ImageToC64Dialog(win, paths[0]).exec()
+        except OSError as e:
+            QMessageBox.warning(win, "Obrazek na C64", f"Nie udało się wczytać obrazka: {e}")
+    return True
 
 
 @action("Szukaj duplikatów…", key="Ctrl+Shift+D", row=None, icon="edit-copy")
@@ -574,7 +725,7 @@ def convert_images(win):
     from .imageconv import ImageConvertDialog, is_image
     paths = [p for p in win.active.selected_paths() if is_image(p)]
     if not paths:
-        QMessageBox.information(win, "Konwersja grafik", "Zaznacz pliki graficzne (PNG, JPG, BMP, WEBP …).")
+        QMessageBox.information(win, "Konwersja grafik", "Zaznacz pliki graficzne (PNG, JPG, BMP, WEBP, IFF z Amigi, Koala z C64 …).")
         return
     d = ImageConvertDialog(win, paths)
     d.show()

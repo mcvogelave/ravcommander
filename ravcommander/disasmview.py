@@ -3,6 +3,7 @@
 Lista rozkazów od kursora. Kliknięcie w wiersz zaznacza bajty rozkazu w hex, dwuklik na skoku
 (JSR, JMP, Bxx, bsr, jsr…) przechodzi pod adres docelowy, „◀” wraca. Adres bazowy = adres w pamięci
 bajtu 0 pliku (dla PRG z C64 wylicza się sam z adresu ładowania).
+Od 1.6 „Zapisz .asm…” zapisuje cały program jako plik źródłowy (asmexport.py).
 """
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontDatabase
@@ -50,6 +51,11 @@ class DisasmPanel(QWidget):
         top.addWidget(b_back)
         top.addWidget(b_start)
         top.addWidget(self.follow)
+        b_asm = QPushButton("Zapisz .asm…")
+        b_asm.setToolTip("Cały program do pliku źródłowego z etykietami: 6502 dla 64tass (kompiluje się do tego samego"
+                         " pliku), 68000 dla vasm")
+        b_asm.clicked.connect(self.save_asm)
+        top.addWidget(b_asm)
         top.addStretch(1)
         self.info = QLabel()
         self.info.setStyleSheet("color: gray;")
@@ -197,3 +203,29 @@ class DisasmPanel(QWidget):
     def go_start(self):
         self.history.append(self.view.cursor)
         self.jump(self.code_off)
+
+    def save_asm(self):
+        """1.6: cały plik do .asm (asmexport.py)."""
+        import os
+        from pathlib import Path
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from . import archive, asmexport
+        d = self.view.data
+        if d is None:
+            return
+        cpu = self.cpu.currentData()
+        src = Path(d.path)
+        folder = src.parent if not archive.inside(str(src)) and not str(src).startswith(str(archive.CACHE)) \
+            and os.access(src.parent, os.W_OK) else Path.home()
+        ext = ".s" if cpu == "68000" else ".asm"
+        path, _f = QFileDialog.getSaveFileName(self, "Zapisz jako plik źródłowy", str(folder / (src.stem + ext)),
+                                               "Asembler (*.asm *.s)")
+        if not path:
+            return
+        try:
+            text = asmexport.export(cpu, d.read(0, d.size), self.base, self.code_off, src.name)
+            Path(path).write_text(text, encoding="utf-8")
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Disassembler", f"Nie udało się zapisać:\n{e}")
+            return
+        self._msg(f"Zapisano {Path(path).name} ({text.count(chr(10))} linii)")

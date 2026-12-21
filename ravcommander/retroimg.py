@@ -10,6 +10,7 @@ Bitplany zamieniamy na piksele na dużych liczbach całkowitych (bajt → 8 bajt
 planu i OR całego wiersza naraz) – wystarczająco szybko bez numpy.
 """
 import struct
+from pathlib import Path
 
 from PySide6.QtGui import QImage
 
@@ -627,3 +628,58 @@ def icon_thumbnail(path, size=256):
     if scale > 1:
         img = img.scaled(img.width() * scale, img.height() * scale, Qt.IgnoreAspectRatio, Qt.FastTransformation)
     return img
+
+
+# ---------------------------------------------------------------- C64 Koala Painter (1.7, konwersja hurtem)
+C64_PALETTE = [
+    (0, 0, 0), (255, 255, 255), (104, 55, 43), (112, 164, 178), (111, 61, 134), (88, 141, 67),
+    (53, 40, 121), (184, 199, 111), (111, 79, 37), (67, 57, 0), (154, 103, 89), (68, 68, 68),
+    (108, 108, 108), (154, 210, 132), (108, 94, 181), (149, 149, 149),
+]
+KOALA_EXT = {".koa", ".kla", ".gg"}
+
+
+def is_koala(path):
+    """Koala Painter: 10003 bajty (z adresem ładowania) albo 10001 (bez). Nazwa .koa/.kla albo C64-owe „?pic …”."""
+    p = Path(str(path))
+    try:
+        size = p.stat().st_size
+    except OSError:
+        return False
+    name = p.name.lower()
+    return size in (10003, 10001) and (p.suffix.lower() in KOALA_EXT or name.startswith(("pic ", "\x81pic")) or
+                                       (len(name) > 4 and name[1:4] == "pic"))
+
+
+def load_koala(data):
+    """Bajty pliku Koala -> QImage 320×200 (multicolor: piksele podwójnej szerokości)."""
+    if len(data) >= 10003:
+        data = data[2:]
+    if len(data) < 10001:
+        raise IffError("za krótki plik Koala")
+    bitmap, screen, color, bg = data[:8000], data[8000:9000], data[9000:10000], data[10000] & 15
+    pal = [(0xFF << 24) | (r << 16) | (g << 8) | b for r, g, b in C64_PALETTE]
+    out = bytearray(320 * 200 * 4)
+    for cell in range(1000):
+        cx, cy = (cell % 40) * 8, (cell // 40) * 8
+        opts = (pal[bg], pal[screen[cell] >> 4], pal[screen[cell] & 15], pal[color[cell] & 15])
+        for line in range(8):
+            byte = bitmap[cell * 8 + line]
+            row = (cy + line) * 320 + cx
+            for k in range(4):
+                c = opts[(byte >> (6 - 2 * k)) & 3].to_bytes(4, "little")
+                o = (row + 2 * k) * 4
+                out[o:o + 4] = c
+                out[o + 4:o + 8] = c
+    return QImage(bytes(out), 320, 200, 320 * 4, QImage.Format_ARGB32).copy()
+
+
+def load_retro_qimage(path):
+    """Obraz IFF ILBM/PBM (Amiga) albo Koala (C64) jako QImage; None, gdy to nie jest żaden z nich."""
+    if sniff(path) == "ilbm":
+        with open(path, "rb") as f:
+            return to_qimage(load_ilbm(f.read()))
+    if is_koala(path):
+        with open(path, "rb") as f:
+            return load_koala(f.read())
+    return None

@@ -186,6 +186,8 @@ class RC:
       rc.uruchom("polecenie", terminal=False, czekaj=False) – polecenie powłoki fish
         (czekaj=True zwraca wynik jako tekst)
       rc.schowek(tekst)                    – kopiuje tekst do schowka
+      rc.rozpakuj(pliki)                   – (1.6) pliki z archiwum/obrazu dysku → prawdziwe pliki do czytania
+      rc.jest_program("lame")              – (1.6) True, gdy program jest zainstalowany
     """
 
     def __init__(self, win):
@@ -297,6 +299,27 @@ class RC:
     def schowek(self, tekst):
         QApplication.clipboard().setText(str(tekst))
 
+    # ---------------------------------------------------------- 1.6
+    def rozpakuj(self, pliki):
+        """Pliki z archiwum albo obrazu dysku (w panelu to puste „szkielety”) → prawdziwe pliki
+        wypakowane do pamięci podręcznej. Zwykłe pliki zostają bez zmian. Foldery są pomijane."""
+        from . import archive
+        out = []
+        for p in pliki:
+            p = Path(p)
+            if p.is_dir():
+                continue
+            if archive.inside(str(p)):
+                real = archive.materialize(self.okno, [str(p)])
+                if not real:
+                    continue
+                p = Path(real[0])
+            out.append(p)
+        return out
+
+    def jest_program(self, nazwa):
+        return _has(nazwa)
+
 
 def _has(prog):
     import shutil
@@ -363,6 +386,8 @@ def install_examples():
             offered = set() if new else set(_OLD_EXAMPLES)       # folder z 1.4: stare przykłady już były
         changed = False
         for f in sorted(src.iterdir()):
+            if not f.is_file():                                   # np. __pycache__
+                continue
             dst = PLUGIN_DIR / f.name
             if f.name == "CZYTAJ-MNIE.txt":
                 dst.write_bytes(f.read_bytes())

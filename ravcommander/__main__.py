@@ -24,11 +24,16 @@ def main():
             if (Path("/usr/share/icons") / theme).is_dir():
                 QIcon.setThemeName(theme)
                 break
+    from . import errorlog                 # 1.9: dziennik błędów od samego początku
+    errorlog.install()
     from .archive import cleanup
     cleanup()                      # stare podglądy archiwów z ~/.cache/rav-commander/archives
     win = MainWindow()
     apply_look(win.config)
     win.show()
+    errorlog.set_window(win)
+    from . import recovery                 # 1.9: przywracanie po awarii
+    recovery.start(win)
     sys.exit(app.exec())
 
 

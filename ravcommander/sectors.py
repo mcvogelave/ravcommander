@@ -5,6 +5,8 @@ Kolory: wolny, zajęty, katalog, BAM / blok główny / mapa bitowa, bootblock. P
 w widoku hex (edycja nadpisuje bajty w obrazie, zapis z kopią .bak). Lista plików pod mapą: wybrany
 plik podświetla swoje sektory, a „Łańcuch ▶” idzie za łącznikiem do następnego sektora (C64: bajty 0–1,
 Amiga OFS: następny blok danych).
+Od 1.6: mapa odświeża się po zapisie, a przy blokach Amigi widać, czy suma kontrolna jest poprawna
+(przycisk „Popraw sumy kontrolne” przelicza wszystkie po ręcznej edycji).
 """
 import os
 import struct
@@ -44,12 +46,15 @@ class DiskMap:
         self.path = path
         self.size = os.path.getsize(path)
         self.ext = Path(path).suffix.lower()[1:]
+        self.ffs = False
         self.sectors = []
         self.kind = {}          # indeks -> rodzaj
         self.owner = {}         # indeks -> nazwa pliku
         self.files = []         # [(nazwa, [indeksy])]
         self.rows = []          # podpisy wierszy
         self.cols = 0
+        self.bitmap_pages = set()   # 1.6: bloki mapy bitowej Amigi (suma kontrolna w bajtach 0–3)
+        self.headers = set()        # 1.6: bloki nagłówków (root, katalogi, pliki, listy) – suma w bajtach 20–23
         self.info = ""
         self.error = ""
         with open(path, "rb") as f:
@@ -160,6 +165,8 @@ class DiskMap:
             return
         self.kind[fs.root] = "sys"
         self.owner[fs.root] = "(blok główny)"
+        self.headers.add(fs.root)
+        self.ffs = fs.ffs
         try:
             bm = self._adf_bitmap()
             for n in range(2, nblocks):
@@ -173,6 +180,7 @@ class DiskMap:
             for path, is_dir, _size, _mt, blk in fs.walk():
                 if is_dir:
                     self._mark(blk, path + "/", "dir")
+                    self.headers.add(blk)
                 else:
                     self.files.append((path, [self._mark(b, path, "used") for b in self._adf_blocks(blk)]))
         except (retro.ImageError, struct.error) as e:
@@ -207,6 +215,7 @@ class DiskMap:
         n = 2
         for p in [p for p in pages if p]:
             self._mark(p, "(mapa bitowa)", "sys")
+            self.bitmap_pages.add(p)
             b = fs.block(p)
             for w in range(1, 128):
                 v = L(b, 4 * w)
@@ -221,6 +230,7 @@ class DiskMap:
         fs = self.fs
         L = fs._l
         out = [hdr]
+        self.headers.add(hdr)
         blk, guard = fs.block(hdr), 0
         while blk is not None and guard < 10000:
             for i in range(min(L(blk, 8), fs.ht)):
@@ -228,6 +238,7 @@ class DiskMap:
             ext = L(blk, 512 - 8)
             if ext:
                 out.append(ext)
+                self.headers.add(ext)
                 blk = fs.block(ext)
             else:
                 blk = None
@@ -261,6 +272,45 @@ class DiskMap:
             nxt = struct.unpack_from(">I", b, 16)[0]
             return nxt if 0 < nxt < len(self.sectors) else None
         return None
+
+    # ------------------------------------------------------------ sumy kontrolne Amigi (1.6)
+    def checksum_at(self, n, read):
+        """Suma kontrolna bloku Amigi: (adres sumy w obrazie, zapisana, poprawna) albo None, gdy blok
+        jej nie ma (np. dane FFS). read(adres, ile) czyta bajty obrazu RAZEM z niezapisanymi zmianami."""
+        if self.ext != "adf" or not hasattr(self, "fs"):
+            return None
+        if n in (0, 1):
+            boot = read(0, 1024)
+            if len(boot) < 1024 or boot[:3] != b"DOS" or not any(boot[12:]):
+                return None            # bez kodu startowego dyskietka nie jest startowa – suma nieistotna
+                                       # (poprawienie jej kazałoby Amidze uruchomić same zera)
+            total = 0
+            for i in range(256):
+                v = 0 if i == 1 else struct.unpack_from(">I", boot, 4 * i)[0]
+                total += v
+                if total > 0xFFFFFFFF:                       # dodawanie z przeniesieniem (jak ADDX w 68000)
+                    total = (total & 0xFFFFFFFF) + 1
+            return 4, struct.unpack_from(">I", boot, 4)[0], ~total & 0xFFFFFFFF
+        b = read(n * 512, 512)
+        if len(b) < 512:
+            return None
+        if n in self.bitmap_pages:
+            field = 0
+        elif n in self.headers or (not self.ffs and struct.unpack_from(">I", b, 0)[0] == 8):
+            field = 20
+        else:
+            return None
+        total = sum(struct.unpack_from(">I", b, o)[0] for o in range(0, 512, 4) if o != field)
+        return n * 512 + field, struct.unpack_from(">I", b, field)[0], -total & 0xFFFFFFFF
+
+    def checksum_blocks(self):
+        """Bloki, które mają sumę kontrolną (bootblock liczony raz, jako blok 0)."""
+        if self.ext != "adf" or not hasattr(self, "fs"):
+            return []
+        out = [0] + sorted(self.bitmap_pages | self.headers)
+        if not self.ffs:
+            out += [i for i, k in self.kind.items() if k in ("used", "lost") and i not in self.headers]
+        return sorted(set(out))
 
     # ------------------------------------------------------------ wspólne
     def index_at(self, off):
@@ -432,12 +482,18 @@ class SectorWindow(QWidget):
         self.b_save = QPushButton("Zapisz")
         self.b_save.setShortcut(QKeySequence.Save)
         self.b_save.clicked.connect(self.save)
+        self.b_sums = QPushButton("Popraw sumy kontrolne")
+        self.b_sums.setToolTip("Przelicza sumy kontrolne bloków Amigi (bootblock, root, katalogi, pliki, mapa bitowa)"
+                               " po ręcznej edycji. Zmiany trzeba potem zapisać (Ctrl+S).")
+        self.b_sums.clicked.connect(self.fix_sums)
+        self.b_sums.setVisible(self.dm.ext == "adf")
         ro = HexEditor._read_only_reason(path)
         if ro:
             self.b_edit.setEnabled(False)
             self.b_edit.setToolTip(ro)
+            self.b_sums.setEnabled(False)
         nav = QHBoxLayout()
-        for w in (b_prev, b_next, b_link, b_go, self.b_edit, self.b_save):
+        for w in (b_prev, b_next, b_link, b_go, self.b_edit, self.b_sums, self.b_save):
             nav.addWidget(w)
         nav.addStretch(1)
         right = QWidget()
@@ -450,7 +506,7 @@ class SectorWindow(QWidget):
         split.addWidget(left)
         split.addWidget(right)
         split.setStretchFactor(1, 1)
-        top = QLabel(self.dm.info + (f"<br><span style='color:#e0533d'>{self.dm.error}</span>" if self.dm.error else ""))
+        top = self.top = QLabel(self.dm.info + (f"<br><span style='color:#e0533d'>{self.dm.error}</span>" if self.dm.error else ""))
         top.setWordWrap(True)
         self.status = QLabel()
         self.status.setStyleSheet("color: gray;")
@@ -474,13 +530,69 @@ class SectorWindow(QWidget):
     def _msg(self, t):
         self.status.setText(t)
 
+    # ------------------------------------------------------------ 1.6: sumy kontrolne i odświeżanie mapy
+    def _read(self, off, n):
+        d = self.view.data
+        return d.read(off, n) if d else self.dm.data[off:off + n]
+
+    def _describe(self, i):
+        text = self.dm.describe(i)
+        cs = self.dm.checksum_at(i, self._read)
+        if cs:
+            _a, stored, good = cs
+            text += ("  ·  suma kontrolna OK" if stored == good else
+                     f"  ·  <span style='color:#e0533d'>suma kontrolna ZŁA (jest 0x{stored:08X}, powinno być "
+                     f"0x{good:08X})</span>")
+        return text
+
+    def fix_sums(self):
+        d = self.view.data
+        if not d:
+            return
+        fixed = 0
+        for n in self.dm.checksum_blocks():
+            cs = self.dm.checksum_at(n, self._read)
+            if cs and cs[1] != cs[2]:
+                for k, byte in enumerate(struct.pack(">I", cs[2])):
+                    d.set(cs[0] + k, byte)
+                fixed += 1
+        self.view.viewport().update()
+        self._changed()
+        if self.current is not None:
+            self.where.setText(self._describe(self.current))
+        self._msg(f"Poprawione sumy kontrolne: {fixed}. Zapisz zmiany (Ctrl+S)." if fixed
+                  else "Wszystkie sumy kontrolne są poprawne.")
+
+    def reload_map(self):
+        """Po zapisie: czyta obraz od nowa (mapa, lista plików, opis) i zostaje na tym samym sektorze."""
+        try:
+            dm = DiskMap(self.path)
+        except (OSError, retro.ImageError) as e:
+            self._msg(f"Nie udało się odświeżyć mapy: {e}")
+            return
+        self.dm = dm
+        self.map.dm = dm
+        self.map.by_pos = {(r, s): i for i, (r, s, _o, _n) in enumerate(dm.sectors)}
+        self.map.highlight = set()
+        self.files.blockSignals(True)
+        self.files.clear()
+        for name, idx in dm.files:
+            it = QListWidgetItem(f"{name}  ({len(idx)})")
+            it.setData(Qt.UserRole, idx)
+            self.files.addItem(it)
+        self.files.blockSignals(False)
+        self.top.setText(dm.info + (f"<br><span style='color:#e0533d'>{dm.error}</span>" if dm.error else ""))
+        self.map.update()
+        if self.current is not None:
+            self.show_sector(self.current)
+
     def show_sector(self, i):
         if i is None or not 0 <= i < len(self.dm.sectors):
             return
         self.current = i
         _r, _s, off, n = self.dm.sectors[i]
         self.map.set_current(i)
-        self.where.setText(self.dm.describe(i))
+        self.where.setText(self._describe(i))
         self.view.region = (off, n)
         sb = self.view.verticalScrollBar()
         sb.setValue(off // 16)
@@ -496,7 +608,7 @@ class SectorWindow(QWidget):
             _r, _s, so, n = self.dm.sectors[i]
             self.view.region = (so, n)
             self.map.set_current(i)
-            self.where.setText(self.dm.describe(i))
+            self.where.setText(self._describe(i))
         self._msg(f"Bajt {off - self.dm.sectors[i][2] if i is not None else 0} w sektorze · adres w obrazie 0x{off:X}")
 
     def step(self, d):
@@ -561,8 +673,8 @@ class SectorWindow(QWidget):
             QMessageBox.warning(self, "Zapis", f"Nie udało się zapisać:\n{e}")
             return
         self._changed()
-        self._msg(f"Zapisano (kopia: {Path(bak).name}). Mapa pokazuje stan sprzed zapisu – otwórz okno ponownie, "
-                  "żeby ją odświeżyć.")
+        self.reload_map()
+        self._msg(f"Zapisano (kopia: {Path(bak).name}). Mapa odświeżona.")
         if hasattr(self.win, "refresh_panels"):
             self.win.refresh_panels()
 
