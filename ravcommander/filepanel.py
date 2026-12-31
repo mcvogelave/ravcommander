@@ -1143,33 +1143,31 @@ class RenameDelegate(QStyledItemDelegate):
             QTimer.singleShot(0, editor.selectAll)
 
     def setModelData(self, editor, model, index):
-        from . import archive
-        if archive.read_only(editor.window(), model.filePath(index), "Zmiany nazwy"):
-            return
         new = editor.text().strip()
-        old = model.data(index, Qt.EditRole)
-        if not new or new == old:
+        if not new or new == model.data(index, Qt.EditRole):
             return
-        if "/" in new:
-            QMessageBox.warning(editor.window(), "Zmień nazwę", "Nazwa nie może zawierać znaku „/”.")
-            return
-        target = Path(model.filePath(index)).with_name(new)
-        if target.exists():
-            QMessageBox.warning(editor.window(), "Zmień nazwę", f"„{new}” już istnieje.")
+        # 2.01: okna dopiero po zamknięciu pola edycji – nie zagnieżdżamy
+        # okna modalnego w zatwierdzaniu edycji (index i edytor mogą w tym czasie zniknąć).
+        path = model.filePath(index)
+        QTimer.singleShot(0, self, lambda: self._rename(path, new))
+
+    def _rename(self, path, new):
+        from . import archive, fileops
+        win = self.parent().window()
+        if archive.read_only(win, path, "Zmiany nazwy"):
             return
         # 1.7: zmiana nazwy przez system, nie model.setData – QFileSystemModel po setData sortował plik
         # ze starą nazwą (stał w złym miejscu, aż do ponownego wejścia). Obserwator folderu sam dopisze nową nazwę.
-        try:
-            os.rename(model.filePath(index), target)
-        except OSError as e:
-            QMessageBox.warning(editor.window(), "Zmień nazwę", f"Nie udało się zmienić nazwy na „{new}”:\n{e}")
+        new = fileops.rename_path(win, path, new)
+        if not new:
             return
         panel = self.parent()
         while panel is not None and not hasattr(panel, "set_path"):
             panel = panel.parent()
         if panel is not None:
+            folder = os.path.dirname(path)
             for ms in (250, 900):
-                QTimer.singleShot(ms, lambda p=panel: p.refresh(select=new))
+                QTimer.singleShot(ms, panel, lambda p=panel: p.path == folder and p.refresh(select=new))
 
 
 class DetailsView(_KeysMixin, QTreeView):

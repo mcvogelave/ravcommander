@@ -401,6 +401,56 @@ class ConflictDialog(QDialog):
         self.accept()
 
 
+class RenameConflictDialog(QDialog):
+    """Zmiana nazwy na zajętą w tym samym folderze: Zastąp / Zmień nazwę / Anuluj (2.01)."""
+
+    def __init__(self, parent, src, dst):
+        super().__init__(parent)
+        self.setWindowTitle("Zmień nazwę")
+        self.result_value = (CANCEL, None, False)
+        src, dst = Path(src), Path(dst)
+        lay = QVBoxLayout(self)
+        head = QLabel(f"W tym folderze jest już „{dst.name}”.")
+        head.setTextFormat(Qt.PlainText)
+        lay.addWidget(head)
+        g = QGridLayout()
+        for row, (label, p) in enumerate((("Zmieniasz nazwę:", src), ("Istniejący:", dst))):
+            try:
+                st = p.lstat()
+                when = time.strftime("%d.%m.%Y %H:%M", time.localtime(st.st_mtime))
+                info = f"{p.name} – {'folder' if p.is_dir() else human_size(st.st_size)}, zmieniony {when}"
+            except OSError:
+                info = p.name
+            lab = QLabel(info)
+            lab.setTextFormat(Qt.PlainText)
+            g.addWidget(QLabel(label), row, 0)
+            g.addWidget(lab, row, 1)
+        lay.addLayout(g)
+        lay.addWidget(QLabel("„Zastąp” przenosi istniejący do kosza."))
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Inna nazwa:"))
+        self.name = QLineEdit(free_name(dst).name)
+        row.addWidget(self.name, 1)
+        lay.addLayout(row)
+        btns = QHBoxLayout()
+        btns.addStretch(1)
+        for text, icon, val in (("Zastąp", "document-replace", REPLACE), ("Zmień nazwę", "edit-rename", RENAME),
+                                ("Anuluj", "dialog-cancel", CANCEL)):
+            b = QPushButton(QIcon.fromTheme(icon), text)
+            b.clicked.connect(lambda _=False, v=val: self._choose(v))
+            btns.addWidget(b)
+            b.setDefault(val == RENAME)
+        lay.addLayout(btns)
+
+    def _choose(self, v):
+        name = self.name.text().strip()
+        if v == RENAME and (not name or "/" in name):
+            QMessageBox.warning(self, "Zmień nazwę", "Podaj poprawną nazwę pliku.")
+            return
+        self.result_value = (v, name, False)
+        self.accept()
+
+
 class CopyDialog(QWidget):
     """Okno postępu jednej operacji kopiowania/przenoszenia."""
 

@@ -1,8 +1,14 @@
 # Rav Commander
 
-Wersja 2.0 · 21 grudnia 2026 · kierownik projektu: Rav · kodowanie: Klaudiusz
+Wersja 2.01 · 31 grudnia 2026 · kierownik projektu: Rav · kodowanie: Klaudiusz
 
 Dwuokienkowy menedżer plików w stylu klasycznych commanderów (Python + PySide6/Qt).
+
+## Co nowego w 2.01 (31 grudnia 2026)
+
+- **Zmiana nazwy na zajętą** (F2, kliknięcie nazwy, Shift+F6): zamiast samego komunikatu „już istnieje” jest wybór:
+  **Zastąp** (istniejący plik idzie do kosza), **Zmień nazwę** (gotowa propozycja, np. „1 (2).RPP”) albo **Anuluj**.
+- **Shift+F6** nie zastępuje już po cichu pliku o tej samej nazwie – wcześniej stary plik znikał bez pytania i bez kosza.
 
 ## Co nowego w 2.0 (21 grudnia 2026)
 
@@ -206,7 +212,8 @@ o kopiowanie i kosz pole **„Nie pytaj więcej”** (włączysz z powrotem w Op
   „Czym otworzyć?” za każdym razem. Inny program wybierzesz z PPM → **Otwórz za pomocą**.
 - **Okno kopiowania i przenoszenia**: postęp, prędkość, pozostały czas, **Pauza**, **Anuluj**.
   Gdy plik już istnieje: Zastąp / Pomiń / **Zmień nazwę** (gotowa propozycja „plik (2).txt”) / Zastąp, jeśli starszy.
-- **Zmiana nazwy w liście**: kliknij nazwę już zaznaczonego pliku albo naciśnij F2.
+- **Zmiana nazwy w liście**: kliknij nazwę już zaznaczonego pliku albo naciśnij F2. Gdy nazwa jest zajęta,
+  program pyta: Zastąp / Zmień nazwę / Anuluj (2.01).
 - PPM → **Utwórz nowy**: katalog, plik tekstowy, Markdown, HTML, skrypty fish/bash/Python, JSON, skrót .desktop
   i pliki z folderu Szablony.
 - **Spacja** zaznacza i liczy rozmiar folderu (jak w Total Commanderze), w PPM jest **Oblicz rozmiar**.

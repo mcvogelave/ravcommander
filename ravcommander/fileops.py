@@ -143,6 +143,67 @@ def delete(parent, paths, permanent=False):
     return done
 
 
+def to_trash(parent, p) -> bool:
+    """Jeden element do kosza bez pytania; pyta dopiero, gdy kosza nie ma (wtedy: usunąć na zawsze?)."""
+    p = Path(p)
+    if trash_root(p):
+        return delete_from_trash(parent, [p]) == 1
+    res = QFile.moveToTrash(str(p))
+    ok = res[0] if isinstance(res, tuple) else res
+    if ok or _trash_fallback(p) or not os.path.lexists(p):
+        return True
+    return _delete_without_trash(parent, [p]) == 1
+
+
+def name_taken(src: Path, target: Path) -> bool:
+    """Czy pod `target` leży INNY plik niż `src`. Zmiana samej wielkości liter na dysku FAT/NTFS
+    (a.txt → A.txt) to ten sam plik, więc nazwa nie jest zajęta (2.01)."""
+    if not os.path.lexists(target):
+        return False
+    if src.name != target.name and src.name.lower() == target.name.lower():
+        try:
+            return target.name in os.listdir(target.parent) or not os.path.samefile(src, target)
+        except OSError:
+            return True
+    return True
+
+
+def rename_path(parent, src, new):
+    """Zmiana nazwy w tym samym folderze, wspólna dla F2 (lista) i Shift+F6 (okno). Zajęta nazwa: okno
+    z wyborem Zastąp (istniejący plik idzie do kosza) / Zmień nazwę / Anuluj (2.01).
+    Zwraca nową nazwę albo None."""
+    title = "Zmień nazwę"
+    src, new = Path(src), new.strip()
+    while True:
+        if not new or new == src.name:
+            return None
+        if "/" in new or new in (".", ".."):
+            QMessageBox.warning(parent, title, "Nazwa nie może zawierać znaku „/” ani być kropką.")
+            return None
+        target = src.with_name(new)
+        if name_taken(src, target):
+            from .copyjob import CANCEL, RENAME, RenameConflictDialog
+            dlg = RenameConflictDialog(parent, src, target)
+            dlg.exec()
+            what, name, _all = dlg.result_value
+            if what == CANCEL:
+                return None
+            if what == RENAME:
+                new = name
+                continue
+            if not os.path.lexists(src):               # w międzyczasie zniknął – nie ruszamy tego drugiego
+                QMessageBox.warning(parent, title, f"Pliku „{src.name}” już nie ma.")
+                return None
+            if os.path.lexists(target) and not to_trash(parent, target):
+                return None
+        try:
+            os.rename(src, target)
+        except OSError as e:
+            QMessageBox.warning(parent, title, f"Nie udało się zmienić nazwy na „{new}”:\n{e}")
+            return None
+        return new
+
+
 def _why_no_trash(p: Path):
     """Krótki powód, czemu kosz nie zadziałał (do okna z pytaniem)."""
     parent = p.parent

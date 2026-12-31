@@ -369,15 +369,12 @@ def rename_item(win):
         return
     src = Path(paths[0])
     name, ok = QInputDialog.getText(win, "Zmień nazwę", "Nowa nazwa:", text=src.name)
-    if ok and name.strip() and name != src.name:
-        try:
-            src.rename(src.with_name(name.strip()))
-            panel = win.active
-            panel.refresh(select=name.strip())
-            from PySide6.QtCore import QTimer                      # 1.7: QFileSystemWatcher zgłasza zmianę z opóźnieniem
-            QTimer.singleShot(400, lambda: (panel.model.resort(), panel.refresh(select=name.strip())))
-        except OSError as e:
-            QMessageBox.warning(win, "Zmień nazwę", str(e))
+    new = fileops.rename_path(win, src, name) if ok else None        # 2.01: pyta, gdy nazwa jest zajęta
+    if new:
+        panel = win.active
+        panel.refresh(select=new)
+        from PySide6.QtCore import QTimer                      # 1.7: QFileSystemWatcher zgłasza zmianę z opóźnieniem
+        QTimer.singleShot(400, lambda: (panel.model.resort(), panel.refresh(select=new)))
 
 
 # ---------------------------------------------------------------- rząd 2
